@@ -1,8 +1,5 @@
 
-const {
-    sql,
-    getPool
-} = require('../config/database');
+const { getPool, withTransaction } = require('../config/database');
 
 // ================= CONTROLLERS =================
 
@@ -10,15 +7,14 @@ async function getController(controllerCode) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
-        .input('code', sql.VarChar(50), controllerCode)
-        .query(`
-            SELECT *
+    const result = await pool.query(`
+            SELECT ControllerId AS "ControllerId", RoomId AS "RoomId", ControllerCode AS "ControllerCode", ControllerName AS "ControllerName",
+                   MqttTopic AS "MqttTopic", IsOnline AS "IsOnline", Mode AS "Mode", LastSeen AS "LastSeen"
             FROM Controllers
-            WHERE ControllerCode = @code
-        `);
+            WHERE ControllerCode = $1
+    `, [controllerCode]);
 
-    return result.recordset[0] || null;
+    return result.rows[0] || null;
 }
 
 async function updateController(
@@ -30,27 +26,22 @@ async function updateController(
 
     const pool = await getPool();
 
-    await pool.request()
-        .input('id', sql.Int, controllerId)
-        .input('online', sql.Bit, online)
-        .input('mode', sql.VarChar(10), mode)
-        .input('lastSeen', sql.DateTime2, lastSeen)
-        .query(`
+    await pool.query(`
             UPDATE Controllers
-            SET IsOnline = @online,
-                Mode = COALESCE(@mode, Mode),
-                LastSeen = COALESCE(@lastSeen, LastSeen)
-            WHERE ControllerId = @id
-        `);
+            SET IsOnline = $2,
+                Mode = COALESCE($3, Mode),
+                LastSeen = COALESCE($4, LastSeen)
+            WHERE ControllerId = $1
+    `, [controllerId, online, mode, lastSeen]);
 }
 
 async function markAllOffline() {
 
     const pool = await getPool();
 
-    await pool.request().query(`
+    await pool.query(`
         UPDATE Controllers
-        SET IsOnline = 0
+        SET IsOnline = false
     `);
 }
 
@@ -60,15 +51,13 @@ async function getSensors(controllerId) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
-        .input('id', sql.Int, controllerId)
-        .query(`
-            SELECT SensorId, SensorCode
+    const result = await pool.query(`
+            SELECT SensorId AS "SensorId", SensorCode AS "SensorCode", SensorType AS "SensorType"
             FROM Sensors
-            WHERE ControllerId = @id
-        `);
+            WHERE ControllerId = $1
+    `, [controllerId]);
 
-    return result.recordset;
+    return result.rows;
 }
 
 async function saveSensorReading(
@@ -79,16 +68,12 @@ async function saveSensorReading(
 
     const pool = await getPool();
 
-    await pool.request()
-        .input('sensorId', sql.Int, sensorId)
-        .input('value', sql.Float, value)
-        .input('recordedAt', sql.DateTime2, recordedAt)
-        .query(`
+    await pool.query(`
             INSERT INTO SensorReadings
                 (SensorId, SensorValue, RecordedAt)
             VALUES
-                (@sensorId, @value, @recordedAt)
-        `);
+                ($1, $2, $3)
+    `, [sensorId, value, recordedAt]);
 }
 
 // ================= DEVICES =================
@@ -97,15 +82,13 @@ async function getDevices(controllerId) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
-        .input('id', sql.Int, controllerId)
-        .query(`
-            SELECT DeviceId, DeviceCode
+    const result = await pool.query(`
+            SELECT DeviceId AS "DeviceId", DeviceCode AS "DeviceCode"
             FROM Devices
-            WHERE ControllerId = @id
-        `);
+            WHERE ControllerId = $1
+    `, [controllerId]);
 
-    return result.recordset;
+    return result.rows;
 }
 
 async function updateDeviceState(
@@ -115,81 +98,40 @@ async function updateDeviceState(
     retained = false
 ) {
 
-    const pool = await getPool();
+    return withTransaction(async client => {
+        // Lock the parent row even when the initial state has not been inserted.
+        await client.query('SELECT DeviceId FROM Devices WHERE DeviceId = $1 FOR UPDATE', [deviceId]);
 
-    const result = await pool.request()
-        .input('deviceId', sql.Int, deviceId)
-        .input('newState', sql.Bit, newState)
-        .input('source', sql.VarChar(30), source)
-        .input('retained', sql.Bit, retained)
-        .query(`
-            SET XACT_ABORT ON;
+        const { rows: [state] } = await client.query(
+            'SELECT StateValue AS "StateValue" FROM DeviceStates WHERE DeviceId = $1',
+            [deviceId]
+        );
+        const oldState = state?.StateValue ?? null;
 
-            BEGIN TRANSACTION;
+        if (oldState !== null && oldState === newState) return { changed: false, transition: false };
 
-            DECLARE @oldState BIT;
-            DECLARE @changed BIT = 0;
+        await client.query(`
+            INSERT INTO DeviceStates (DeviceId, StateValue, UpdatedAt)
+            VALUES ($1, $2, now())
+            ON CONFLICT (DeviceId) DO UPDATE
+            SET StateValue = EXCLUDED.StateValue, UpdatedAt = EXCLUDED.UpdatedAt
+        `, [deviceId, newState]);
 
-            SELECT @oldState = StateValue
-            FROM DeviceStates WITH (UPDLOCK, HOLDLOCK)
-            WHERE DeviceId = @deviceId;
+        const transition = oldState !== null && !retained;
+        if (transition) {
+            await client.query(`
+                INSERT INTO DeviceLogs (DeviceId, OldState, NewState, Source)
+                VALUES ($1, $2, $3, $4)
+            `, [deviceId, oldState, newState, source]);
+        }
 
-            IF NOT EXISTS (
-                SELECT 1
-                FROM DeviceStates
-                WHERE DeviceId = @deviceId
-            )
-            BEGIN
-
-                INSERT INTO DeviceStates
-                    (DeviceId, StateValue, UpdatedAt)
-                VALUES
-                    (@deviceId, @newState,
-                     SYSUTCDATETIME());
-
-                SET @changed = 1;
-
-            END
-            ELSE IF @oldState IS NULL
-                 OR @oldState <> @newState
-            BEGIN
-
-                UPDATE DeviceStates
-                SET StateValue = @newState,
-                    UpdatedAt = SYSUTCDATETIME()
-                WHERE DeviceId = @deviceId;
-
-                SET @changed = 1;
-
-            END;
-
-            IF @changed = 1
-               AND @oldState IS NOT NULL
-               AND @retained = 0
-            BEGIN
-
-                INSERT INTO DeviceLogs
-                    (DeviceId, OldState,
-                     NewState, Source)
-                VALUES
-                    (@deviceId, @oldState,
-                     @newState, @source);
-
-            END;
-
-            COMMIT TRANSACTION;
-
-            SELECT @changed AS Changed;
-        `);
-
-    return Boolean(result.recordset[0].Changed);
+        return { changed: true, transition };
+    });
 }
 
 // ================= ALERTS =================
 
 async function saveAlert(controllerId, data) {
-
-    const pool = await getPool();
 
     const severity = [
         'GAS_LEAK',
@@ -199,60 +141,29 @@ async function saveAlert(controllerId, data) {
         ? 'DANGER'
         : 'WARNING';
 
-    await pool.request()
-        .input('id', sql.Int, controllerId)
-        .input('type', sql.VarChar(50), data.type)
-        .input('message', sql.NVarChar(500), data.message)
-        .input('severity', sql.VarChar(20), severity)
-        .input('active', sql.Bit, data.active)
-        .query(`
-            SET XACT_ABORT ON;
+    return withTransaction(async client => {
+        await client.query(
+            'SELECT ControllerId FROM Controllers WHERE ControllerId = $1 FOR UPDATE',
+            [controllerId]
+        );
 
-            BEGIN TRANSACTION;
+        await client.query(`
+            UPDATE Alerts
+            SET IsActive = false, ResolvedAt = now()
+            WHERE ControllerId = $1 AND IsActive
+              AND (NOT $2::boolean OR AlertType <> $3)
+        `, [controllerId, data.active, data.type]);
 
-            IF @active = 1
-            BEGIN
-
-                -- Dong canh bao cu neu doi loai
-                UPDATE Alerts
-                SET IsActive = 0,
-                    ResolvedAt = SYSUTCDATETIME()
-                WHERE ControllerId = @id
-                  AND IsActive = 1
-                  AND AlertType <> @type;
-
-                IF NOT EXISTS (
-                    SELECT 1
-                    FROM Alerts WITH (UPDLOCK, HOLDLOCK)
-                    WHERE ControllerId = @id
-                      AND AlertType = @type
-                      AND IsActive = 1
-                )
-                BEGIN
-
-                    INSERT INTO Alerts
-                        (ControllerId, AlertType,
-                         Message, Severity, IsActive)
-                    VALUES
-                        (@id, @type, @message,
-                         @severity, 1);
-
-                END;
-
-            END
-            ELSE
-            BEGIN
-
-                UPDATE Alerts
-                SET IsActive = 0,
-                    ResolvedAt = SYSUTCDATETIME()
-                WHERE ControllerId = @id
-                  AND IsActive = 1;
-
-            END;
-
-            COMMIT TRANSACTION;
-        `);
+        if (data.active) {
+            const result = await client.query(`
+                INSERT INTO Alerts (ControllerId, AlertType, Message, Severity)
+                VALUES ($1, $2, $3, $4)
+                ON CONFLICT (ControllerId) WHERE IsActive DO NOTHING
+            `, [controllerId, data.type, data.message, severity]);
+            return result.rowCount === 1;
+        }
+        return false;
+    });
 }
 
 // ================= ACCESS LOGS =================
@@ -261,20 +172,14 @@ async function saveAccessLog(controllerId, data) {
 
     const pool = await getPool();
 
-    await pool.request()
-        .input('id', sql.Int, controllerId)
-        .input('eventType', sql.VarChar(50), data.type)
-        .input('source', sql.VarChar(30), data.source)
-        .input('locked', sql.Bit, data.locked)
-        .input('attempts', sql.Int, data.failedAttempts)
-        .query(`
+    await pool.query(`
             INSERT INTO AccessLogs
                 (ControllerId, EventType,
                  Source, IsLocked, FailedAttempts)
             VALUES
-                (@id, @eventType,
-                 @source, @locked, @attempts)
-        `);
+                ($1, $2,
+                 $3, $4, $5)
+    `, [controllerId, data.type, data.source, data.locked, data.failedAttempts]);
 }
 
 module.exports = {

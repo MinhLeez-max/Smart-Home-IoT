@@ -1,8 +1,5 @@
 
-const {
-    sql,
-    getPool
-} = require('../config/database');
+const { getPool } = require('../config/database');
 
 // ================= FIND BY EMAIL =================
 
@@ -10,26 +7,24 @@ async function findByEmail(email) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
-        .input('email', sql.VarChar(255), email)
-        .query(`
+    const result = await pool.query(`
             SELECT
-                u.UserId,
-                u.FullName,
-                u.Email,
-                u.PasswordHash,
-                u.Phone,
-                u.IsActive,
-                u.CreatedAt,
-                u.UpdatedAt,
-                r.RoleName
+                u.UserId AS "UserId",
+                u.FullName AS "FullName",
+                u.Email AS "Email",
+                u.PasswordHash AS "PasswordHash",
+                u.Phone AS "Phone",
+                u.IsActive AS "IsActive",
+                u.CreatedAt AS "CreatedAt",
+                u.UpdatedAt AS "UpdatedAt",
+                r.RoleName AS "RoleName"
             FROM Users u
             JOIN Roles r
                 ON u.RoleId = r.RoleId
-            WHERE u.Email = @email
-        `);
+            WHERE u.Email = $1
+    `, [email]);
 
-    return result.recordset[0] || null;
+    return result.rows[0] || null;
 }
 
 // ================= FIND BY ID =================
@@ -38,25 +33,23 @@ async function findById(userId) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
-        .input('id', sql.Int, userId)
-        .query(`
+    const result = await pool.query(`
             SELECT
-                u.UserId,
-                u.FullName,
-                u.Email,
-                u.Phone,
-                u.IsActive,
-                u.CreatedAt,
-                u.UpdatedAt,
-                r.RoleName
+                u.UserId AS "UserId",
+                u.FullName AS "FullName",
+                u.Email AS "Email",
+                u.Phone AS "Phone",
+                u.IsActive AS "IsActive",
+                u.CreatedAt AS "CreatedAt",
+                u.UpdatedAt AS "UpdatedAt",
+                r.RoleName AS "RoleName"
             FROM Users u
             JOIN Roles r
                 ON u.RoleId = r.RoleId
-            WHERE u.UserId = @id
-        `);
+            WHERE u.UserId = $1
+    `, [userId]);
 
-    return result.recordset[0] || null;
+    return result.rows[0] || null;
 }
 
 // ================= CREATE USER =================
@@ -65,18 +58,7 @@ async function createUser(data) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
-        .input('fullName', sql.NVarChar(100), data.fullName)
-        .input('email', sql.VarChar(255), data.email)
-        .input('passwordHash', sql.VarChar(255), data.passwordHash)
-        .input('phone', sql.VarChar(20), data.phone)
-        .query(`
-            DECLARE @roleId INT;
-
-            SELECT @roleId = RoleId
-            FROM Roles
-            WHERE RoleName = 'USER';
-
+    const result = await pool.query(`
             INSERT INTO Users (
                 RoleId,
                 FullName,
@@ -84,18 +66,14 @@ async function createUser(data) {
                 PasswordHash,
                 Phone
             )
-            OUTPUT INSERTED.UserId
-            VALUES (
-                @roleId,
-                @fullName,
-                @email,
-                @passwordHash,
-                @phone
-            );
-        `);
+            SELECT RoleId, $1, $2, $3, $4
+            FROM Roles
+            WHERE RoleName = 'USER'
+            RETURNING UserId AS "UserId"
+    `, [data.fullName, data.email, data.passwordHash, data.phone]);
 
     return findById(
-        result.recordset[0].UserId
+        result.rows[0].UserId
     );
 }
 
@@ -105,17 +83,13 @@ async function updateProfile(userId, data) {
 
     const pool = await getPool();
 
-    await pool.request()
-        .input('id', sql.Int, userId)
-        .input('fullName', sql.NVarChar(100), data.fullName)
-        .input('phone', sql.VarChar(20), data.phone)
-        .query(`
+    await pool.query(`
             UPDATE Users
-            SET FullName = @fullName,
-                Phone = @phone,
-                UpdatedAt = SYSUTCDATETIME()
-            WHERE UserId = @id
-        `);
+            SET FullName = $2,
+                Phone = $3,
+                UpdatedAt = now()
+            WHERE UserId = $1
+    `, [userId, data.fullName, data.phone]);
 
     return findById(userId);
 }
@@ -130,19 +104,15 @@ async function updatePassword(
 
     const pool = await getPool();
 
-    const result = await pool.request()
-        .input('id', sql.Int, userId)
-        .input('oldHash', sql.VarChar(255), oldHash)
-        .input('newHash', sql.VarChar(255), newHash)
-        .query(`
+    const result = await pool.query(`
             UPDATE Users
-            SET PasswordHash = @newHash,
-                UpdatedAt = SYSUTCDATETIME()
-            WHERE UserId = @id
-              AND PasswordHash = @oldHash
-        `);
+            SET PasswordHash = $3,
+                UpdatedAt = now()
+            WHERE UserId = $1
+              AND PasswordHash = $2
+    `, [userId, oldHash, newHash]);
 
-    return result.rowsAffected[0] === 1;
+    return result.rowCount === 1;
 }
 
 // ================= GET ALL USERS =================
@@ -151,22 +121,22 @@ async function getUsers() {
 
     const pool = await getPool();
 
-    const result = await pool.request().query(`
+    const result = await pool.query(`
         SELECT
-            u.UserId,
-            u.FullName,
-            u.Email,
-            u.Phone,
-            u.IsActive,
-            u.CreatedAt,
-            r.RoleName
+            u.UserId AS "UserId",
+            u.FullName AS "FullName",
+            u.Email AS "Email",
+            u.Phone AS "Phone",
+            u.IsActive AS "IsActive",
+            u.CreatedAt AS "CreatedAt",
+            r.RoleName AS "RoleName"
         FROM Users u
         JOIN Roles r
             ON u.RoleId = r.RoleId
         ORDER BY u.UserId
     `);
 
-    return result.recordset;
+    return result.rows;
 }
 
 module.exports = {

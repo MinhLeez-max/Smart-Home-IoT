@@ -1,6 +1,8 @@
 
 const { Server } = require('socket.io');
 const jwt = require('jsonwebtoken');
+const { getAlertSensorCode } = require('../services/notifications.service');
+const { localizeAlert } = require('../utils/alert-content');
 
 const authModel = require('../models/auth.model');
 
@@ -21,6 +23,20 @@ const events = [
     'alert',
     'event'
 ];
+
+function localizeSocketAlert(message) {
+    const content = localizeAlert({
+        type: message.data.type,
+        message: message.data.message,
+        roomCode: message.room
+    });
+
+    return {
+        ...message,
+        sensorCode: getAlertSensorCode(message.data),
+        data: { ...message.data, title: content.title, message: content.message }
+    };
+}
 
 // ================= INIT SOCKET =================
 
@@ -141,6 +157,7 @@ function initSocket(server) {
     RoleName: socket.user.RoleName
 },
 
+            mqttConnected: require('../mqtt/mqttClient').getMQTTStatus().connected,
             controllers: getAllControllers(),
 
             summary: getSummary(),
@@ -222,7 +239,7 @@ function initSocket(server) {
 
     for (const event of events) {
 
-        const handler = (...args) => {
+        const handler = message => {
 
             if (!io) return;
 
@@ -230,9 +247,9 @@ function initSocket(server) {
 
                 type: event,
 
-                data: args.length === 1
-                    ? args[0]
-                    : args,
+                data: event === 'alert'
+                    ? localizeSocketAlert(message)
+                    : message,
 
                 timestamp: new Date().toISOString()
             });

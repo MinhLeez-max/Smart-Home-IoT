@@ -1,5 +1,6 @@
 
 const model = require('../models/statistics.model');
+const { localizeAlert } = require('../utils/alert-content');
 
 const {
 
@@ -334,11 +335,15 @@ async function getAlerts(req, res) {
             pagination
         );
 
-        return paginatedResponse(
-            res,
-            result,
-            pagination
-        );
+        const data = result.data.map(alert => {
+            const content = localizeAlert({
+                type: alert.AlertType, message: alert.Message,
+                roomCode: alert.RoomCode, roomName: alert.RoomName
+            });
+            return { ...alert, AlertTitle: content.title, Message: content.message };
+        });
+
+        return paginatedResponse(res, { ...result, data }, pagination);
 
     } catch (error) {
 

@@ -1,8 +1,5 @@
 
-const {
-    sql,
-    getPool
-} = require('../config/database');
+const { getPool } = require('../config/database');
 
 // ================= OVERVIEW =================
 
@@ -10,56 +7,52 @@ async function getOverview() {
 
     const pool = await getPool();
 
-    const result = await pool.request().query(`
+    const result = await pool.query(`
 
         SELECT
 
-            (SELECT COUNT(*) FROM Rooms)
-                AS TotalRooms,
+            (SELECT COUNT(*)::double precision FROM Rooms)
+                AS "TotalRooms",
 
-            (SELECT COUNT(*) FROM Controllers)
-                AS TotalControllers,
+            (SELECT COUNT(*)::double precision FROM Controllers)
+                AS "TotalControllers",
 
-            (SELECT COUNT(*) FROM Controllers
-             WHERE IsOnline = 1)
-                AS OnlineControllers,
+            (SELECT COUNT(*)::double precision FROM Controllers
+             WHERE IsOnline = true)
+                AS "OnlineControllers",
 
-            (SELECT COUNT(*) FROM Devices)
-                AS TotalDevices,
+            (SELECT COUNT(*)::double precision FROM Devices)
+                AS "TotalDevices",
 
-            (SELECT COUNT(*)
+            (SELECT COUNT(*)::double precision
              FROM DeviceStates ds
              JOIN Devices d
                 ON ds.DeviceId = d.DeviceId
-             WHERE ds.StateValue = 1
+             WHERE ds.StateValue = true
                AND d.DeviceCode IN ('light', 'fan', 'pump'))
-                AS ActiveAppliances,
+                AS "ActiveAppliances",
 
-            (SELECT COUNT(*) FROM Sensors)
-                AS TotalSensors,
+            (SELECT COUNT(*)::double precision FROM Sensors)
+                AS "TotalSensors",
 
-            (SELECT COUNT(*) FROM Alerts
-             WHERE IsActive = 1)
-                AS ActiveAlerts,
+            (SELECT COUNT(*)::double precision FROM Alerts
+             WHERE IsActive = true)
+                AS "ActiveAlerts",
 
-            (SELECT COUNT(*) FROM Alerts
-             WHERE IsRead = 0)
-                AS UnreadAlerts,
+            (SELECT COUNT(*)::double precision FROM Alerts
+             WHERE IsRead = false)
+                AS "UnreadAlerts",
 
-            (SELECT COUNT_BIG(*) FROM DeviceLogs
-             WHERE CreatedAt >= DATEADD(
-                HOUR, -24, SYSUTCDATETIME()
-             ))
-                AS DeviceActions24h,
+            (SELECT COUNT(*)::double precision FROM DeviceLogs
+             WHERE CreatedAt >= now() - interval '24 hours')
+                AS "DeviceActions24h",
 
-            (SELECT COUNT_BIG(*) FROM AccessLogs
-             WHERE CreatedAt >= DATEADD(
-                HOUR, -24, SYSUTCDATETIME()
-             ))
-                AS AccessEvents24h;
+            (SELECT COUNT(*)::double precision FROM AccessLogs
+             WHERE CreatedAt >= now() - interval '24 hours')
+                AS "AccessEvents24h"
     `);
 
-    return result.recordset[0];
+    return result.rows[0];
 }
 
 // ================= SENSOR INFORMATION =================
@@ -68,18 +61,16 @@ async function getSensor(sensorId) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
-        .input('id', sql.Int, sensorId)
-        .query(`
+    const result = await pool.query(`
 
             SELECT
-                s.SensorId,
-                s.SensorName,
-                s.SensorCode,
-                s.SensorType,
-                s.Unit,
-                r.RoomName,
-                r.RoomCode
+                s.SensorId AS "SensorId",
+                s.SensorName AS "SensorName",
+                s.SensorCode AS "SensorCode",
+                s.SensorType AS "SensorType",
+                s.Unit AS "Unit",
+                r.RoomName AS "RoomName",
+                r.RoomCode AS "RoomCode"
 
             FROM Sensors s
 
@@ -89,10 +80,10 @@ async function getSensor(sensorId) {
             JOIN Rooms r
                 ON c.RoomId = r.RoomId
 
-            WHERE s.SensorId = @id
-        `);
+            WHERE s.SensorId = $1
+    `, [sensorId]);
 
-    return result.recordset[0] || null;
+    return result.rows[0] || null;
 }
 
 // ================= SENSOR HISTORY =================
@@ -105,55 +96,44 @@ async function getSensorHistory(
 
     const pool = await getPool();
 
-    const result = await pool.request()
+    const result = await Promise.all([
+        pool.query(`
 
-        .input('id', sql.Int, sensorId)
-
-        .input('from', sql.DateTime2, time.from)
-
-        .input('to', sql.DateTime2, time.to)
-
-        .input('offset', sql.Int, pagination.offset)
-
-        .input('limit', sql.Int, pagination.limit)
-
-        .query(`
-
-            SELECT COUNT_BIG(*) AS Total
+            SELECT COUNT(*)::double precision AS "Total"
 
             FROM SensorReadings
 
-            WHERE SensorId = @id
-              AND RecordedAt >= @from
-              AND RecordedAt < @to;
-
+            WHERE SensorId = $1
+              AND RecordedAt >= $2
+              AND RecordedAt < $3
+        `, [sensorId, time.from, time.to]),
+        pool.query(`
             SELECT
-                ReadingId,
-                SensorId,
-                SensorValue,
-                RecordedAt
+                ReadingId AS "ReadingId",
+                SensorId AS "SensorId",
+                SensorValue AS "SensorValue",
+                RecordedAt AS "RecordedAt"
 
             FROM SensorReadings
 
-            WHERE SensorId = @id
-              AND RecordedAt >= @from
-              AND RecordedAt < @to
+            WHERE SensorId = $1
+              AND RecordedAt >= $2
+              AND RecordedAt < $3
 
             ORDER BY RecordedAt DESC,
                      ReadingId DESC
 
-            OFFSET @offset ROWS
-
-            FETCH NEXT @limit ROWS ONLY;
-        `);
+            LIMIT $5 OFFSET $4
+        `, [sensorId, time.from, time.to, pagination.offset, pagination.limit])
+    ]);
 
     return {
 
         total: Number(
-            result.recordsets[0][0].Total
+            result[0].rows[0].Total
         ),
 
-        data: result.recordsets[1]
+        data: result[1].rows
     };
 }
 
@@ -163,94 +143,77 @@ async function getSensorStatistics(sensorId, time) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
-
-        .input('id', sql.Int, sensorId)
-
-        .input('from', sql.DateTime2, time.from)
-
-        .input('to', sql.DateTime2, time.to)
-
-        .input(
-            'bucket',
-            sql.Int,
-            time.bucketMinutes
-        )
-
-        .query(`
+    const result = await Promise.all([
+        pool.query(`
 
             SELECT
 
-                COUNT_BIG(*) AS TotalReadings,
+                COUNT(*)::double precision AS "TotalReadings",
 
-                ROUND(AVG(SensorValue), 2)
-                    AS AverageValue,
+                ROUND(AVG(SensorValue)::numeric, 2)::double precision
+                    AS "AverageValue",
 
                 MIN(SensorValue)
-                    AS MinValue,
+                    AS "MinValue",
 
                 MAX(SensorValue)
-                    AS MaxValue
+                    AS "MaxValue"
 
             FROM SensorReadings
 
-            WHERE SensorId = @id
-              AND RecordedAt >= @from
-              AND RecordedAt < @to;
-
+            WHERE SensorId = $1
+              AND RecordedAt >= $2
+              AND RecordedAt < $3
+        `, [sensorId, time.from, time.to]),
+        pool.query(`
             WITH BucketData AS (
 
                 SELECT
 
-                    DATEADD(
-                        MINUTE,
-                        (
-                            DATEDIFF(
-                                MINUTE,
-                                '20000101',
-                                RecordedAt
-                            ) / @bucket
-                        ) * @bucket,
-                        CAST('20000101' AS DATETIME2)
+                    date_bin(
+                        $4::integer * interval '1 minute',
+                        RecordedAt,
+                        timestamptz '2000-01-01 00:00:00+00'
                     ) AS BucketTime,
 
                     SensorValue
 
                 FROM SensorReadings
 
-                WHERE SensorId = @id
-                  AND RecordedAt >= @from
-                  AND RecordedAt < @to
+                WHERE SensorId = $1
+                  AND RecordedAt >= $2
+                  AND RecordedAt < $3
             )
 
             SELECT
 
-                BucketTime,
+                BucketTime AS "BucketTime",
 
-                ROUND(AVG(SensorValue), 2)
-                    AS AverageValue,
+                ROUND(AVG(SensorValue)::numeric, 2)::double precision
+                    AS "AverageValue",
 
                 MIN(SensorValue)
-                    AS MinValue,
+                    AS "MinValue",
 
                 MAX(SensorValue)
-                    AS MaxValue,
+                    AS "MaxValue",
 
-                COUNT_BIG(*)
-                    AS TotalReadings
+                COUNT(*)::double precision
+                    AS "TotalReadings"
 
             FROM BucketData
 
             GROUP BY BucketTime
 
-            ORDER BY BucketTime ASC;
-        `);
+            ORDER BY BucketTime ASC
+        `, [sensorId, time.from, time.to, time.bucketMinutes])
+    ]);
 
     return {
 
-        summary: result.recordsets[0][0],
+        summary: result[0].rows[0],
 
-        chart: result.recordsets[1]
+        chart: result[1].rows
     };
 }
 
@@ -260,31 +223,10 @@ async function getDeviceHistory(filters, pagination) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
+    const result = await Promise.all([
+        pool.query(`
 
-        .input(
-            'deviceId',
-            sql.Int,
-            filters.deviceId
-        )
-
-        .input(
-            'roomId',
-            sql.Int,
-            filters.roomId
-        )
-
-        .input('from', sql.DateTime2, filters.from)
-
-        .input('to', sql.DateTime2, filters.to)
-
-        .input('offset', sql.Int, pagination.offset)
-
-        .input('limit', sql.Int, pagination.limit)
-
-        .query(`
-
-            SELECT COUNT_BIG(*) AS Total
+            SELECT COUNT(*)::double precision AS "Total"
 
             FROM DeviceLogs dl
 
@@ -294,29 +236,30 @@ async function getDeviceHistory(filters, pagination) {
             JOIN Controllers c
                 ON d.ControllerId = c.ControllerId
 
-            WHERE (@deviceId IS NULL
-                   OR d.DeviceId = @deviceId)
+            WHERE ($1::integer IS NULL
+                   OR d.DeviceId = $1::integer)
 
-              AND (@roomId IS NULL
-                   OR c.RoomId = @roomId)
+              AND ($2::integer IS NULL
+                   OR c.RoomId = $2::integer)
 
-              AND dl.CreatedAt >= @from
-              AND dl.CreatedAt < @to;
-
+              AND dl.CreatedAt >= $3
+              AND dl.CreatedAt < $4
+        `, [filters.deviceId, filters.roomId, filters.from, filters.to]),
+        pool.query(`
             SELECT
 
-                dl.LogId,
-                dl.DeviceId,
-                d.DeviceName,
-                d.DeviceCode,
-                r.RoomName,
-                r.RoomCode,
-                dl.OldState,
-                dl.NewState,
-                dl.Source,
-                dl.UserId,
-                u.FullName,
-                dl.CreatedAt
+                dl.LogId AS "LogId",
+                dl.DeviceId AS "DeviceId",
+                d.DeviceName AS "DeviceName",
+                d.DeviceCode AS "DeviceCode",
+                r.RoomName AS "RoomName",
+                r.RoomCode AS "RoomCode",
+                dl.OldState AS "OldState",
+                dl.NewState AS "NewState",
+                dl.Source AS "Source",
+                dl.UserId AS "UserId",
+                u.FullName AS "FullName",
+                dl.CreatedAt AS "CreatedAt"
 
             FROM DeviceLogs dl
 
@@ -332,30 +275,29 @@ async function getDeviceHistory(filters, pagination) {
             LEFT JOIN Users u
                 ON dl.UserId = u.UserId
 
-            WHERE (@deviceId IS NULL
-                   OR d.DeviceId = @deviceId)
+            WHERE ($1::integer IS NULL
+                   OR d.DeviceId = $1::integer)
 
-              AND (@roomId IS NULL
-                   OR c.RoomId = @roomId)
+              AND ($2::integer IS NULL
+                   OR c.RoomId = $2::integer)
 
-              AND dl.CreatedAt >= @from
-              AND dl.CreatedAt < @to
+              AND dl.CreatedAt >= $3
+              AND dl.CreatedAt < $4
 
             ORDER BY dl.CreatedAt DESC,
                      dl.LogId DESC
 
-            OFFSET @offset ROWS
-
-            FETCH NEXT @limit ROWS ONLY;
-        `);
+            LIMIT $6 OFFSET $5
+        `, [filters.deviceId, filters.roomId, filters.from, filters.to, pagination.offset, pagination.limit])
+    ]);
 
     return {
 
         total: Number(
-            result.recordsets[0][0].Total
+            result[0].rows[0].Total
         ),
 
-        data: result.recordsets[1]
+        data: result[1].rows
     };
 }
 
@@ -365,47 +307,33 @@ async function getAccessHistory(filters, pagination) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
+    const result = await Promise.all([
+        pool.query(`
 
-        .input(
-            'eventType',
-            sql.VarChar(50),
-            filters.eventType
-        )
-
-        .input('from', sql.DateTime2, filters.from)
-
-        .input('to', sql.DateTime2, filters.to)
-
-        .input('offset', sql.Int, pagination.offset)
-
-        .input('limit', sql.Int, pagination.limit)
-
-        .query(`
-
-            SELECT COUNT_BIG(*) AS Total
+            SELECT COUNT(*)::double precision AS "Total"
 
             FROM AccessLogs
 
-            WHERE (@eventType IS NULL
-                   OR EventType = @eventType)
+            WHERE ($1::text IS NULL
+                   OR EventType = $1::text)
 
-              AND CreatedAt >= @from
-              AND CreatedAt < @to;
-
+              AND CreatedAt >= $2
+              AND CreatedAt < $3
+        `, [filters.eventType, filters.from, filters.to]),
+        pool.query(`
             SELECT
 
-                al.LogId,
-                al.ControllerId,
-                c.ControllerCode,
-                r.RoomName,
-                al.EventType,
-                al.Source,
-                al.IsLocked,
-                al.FailedAttempts,
-                al.UserId,
-                u.FullName,
-                al.CreatedAt
+                al.LogId AS "LogId",
+                al.ControllerId AS "ControllerId",
+                c.ControllerCode AS "ControllerCode",
+                r.RoomName AS "RoomName",
+                al.EventType AS "EventType",
+                al.Source AS "Source",
+                al.IsLocked AS "IsLocked",
+                al.FailedAttempts AS "FailedAttempts",
+                al.UserId AS "UserId",
+                u.FullName AS "FullName",
+                al.CreatedAt AS "CreatedAt"
 
             FROM AccessLogs al
 
@@ -418,27 +346,26 @@ async function getAccessHistory(filters, pagination) {
             LEFT JOIN Users u
                 ON al.UserId = u.UserId
 
-            WHERE (@eventType IS NULL
-                   OR al.EventType = @eventType)
+            WHERE ($1::text IS NULL
+                   OR al.EventType = $1::text)
 
-              AND al.CreatedAt >= @from
-              AND al.CreatedAt < @to
+              AND al.CreatedAt >= $2
+              AND al.CreatedAt < $3
 
             ORDER BY al.CreatedAt DESC,
                      al.LogId DESC
 
-            OFFSET @offset ROWS
-
-            FETCH NEXT @limit ROWS ONLY;
-        `);
+            LIMIT $5 OFFSET $4
+        `, [filters.eventType, filters.from, filters.to, pagination.offset, pagination.limit])
+    ]);
 
     return {
 
         total: Number(
-            result.recordsets[0][0].Total
+            result[0].rows[0].Total
         ),
 
-        data: result.recordsets[1]
+        data: result[1].rows
     };
 }
 
@@ -448,60 +375,44 @@ async function getAlerts(filters, pagination) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
+    const result = await Promise.all([
+        pool.query(`
 
-        .input('roomId', sql.Int, filters.roomId)
-
-        .input('isActive', sql.Bit, filters.isActive)
-
-        .input('isRead', sql.Bit, filters.isRead)
-
-        .input(
-            'severity',
-            sql.VarChar(20),
-            filters.severity
-        )
-
-        .input('offset', sql.Int, pagination.offset)
-
-        .input('limit', sql.Int, pagination.limit)
-
-        .query(`
-
-            SELECT COUNT_BIG(*) AS Total
+            SELECT COUNT(*)::double precision AS "Total"
 
             FROM Alerts a
 
             JOIN Controllers c
                 ON a.ControllerId = c.ControllerId
 
-            WHERE (@roomId IS NULL
-                   OR c.RoomId = @roomId)
+            WHERE ($1::integer IS NULL
+                   OR c.RoomId = $1::integer)
 
-              AND (@isActive IS NULL
-                   OR a.IsActive = @isActive)
+              AND ($2::boolean IS NULL
+                   OR a.IsActive = $2::boolean)
 
-              AND (@isRead IS NULL
-                   OR a.IsRead = @isRead)
+              AND ($3::boolean IS NULL
+                   OR a.IsRead = $3::boolean)
 
-              AND (@severity IS NULL
-                   OR a.Severity = @severity);
-
+              AND ($4::text IS NULL
+                   OR a.Severity = $4::text)
+        `, [filters.roomId, filters.isActive, filters.isRead, filters.severity]),
+        pool.query(`
             SELECT
 
-                a.AlertId,
-                a.ControllerId,
-                c.ControllerCode,
-                r.RoomId,
-                r.RoomName,
-                r.RoomCode,
-                a.AlertType,
-                a.Message,
-                a.Severity,
-                a.IsActive,
-                a.IsRead,
-                a.CreatedAt,
-                a.ResolvedAt
+                a.AlertId AS "AlertId",
+                a.ControllerId AS "ControllerId",
+                c.ControllerCode AS "ControllerCode",
+                r.RoomId AS "RoomId",
+                r.RoomName AS "RoomName",
+                r.RoomCode AS "RoomCode",
+                a.AlertType AS "AlertType",
+                a.Message AS "Message",
+                a.Severity AS "Severity",
+                a.IsActive AS "IsActive",
+                a.IsRead AS "IsRead",
+                a.CreatedAt AS "CreatedAt",
+                a.ResolvedAt AS "ResolvedAt"
 
             FROM Alerts a
 
@@ -511,33 +422,32 @@ async function getAlerts(filters, pagination) {
             JOIN Rooms r
                 ON c.RoomId = r.RoomId
 
-            WHERE (@roomId IS NULL
-                   OR c.RoomId = @roomId)
+            WHERE ($1::integer IS NULL
+                   OR c.RoomId = $1::integer)
 
-              AND (@isActive IS NULL
-                   OR a.IsActive = @isActive)
+              AND ($2::boolean IS NULL
+                   OR a.IsActive = $2::boolean)
 
-              AND (@isRead IS NULL
-                   OR a.IsRead = @isRead)
+              AND ($3::boolean IS NULL
+                   OR a.IsRead = $3::boolean)
 
-              AND (@severity IS NULL
-                   OR a.Severity = @severity)
+              AND ($4::text IS NULL
+                   OR a.Severity = $4::text)
 
             ORDER BY a.CreatedAt DESC,
                      a.AlertId DESC
 
-            OFFSET @offset ROWS
-
-            FETCH NEXT @limit ROWS ONLY;
-        `);
+            LIMIT $6 OFFSET $5
+        `, [filters.roomId, filters.isActive, filters.isRead, filters.severity, pagination.offset, pagination.limit])
+    ]);
 
     return {
 
         total: Number(
-            result.recordsets[0][0].Total
+            result[0].rows[0].Total
         ),
 
-        data: result.recordsets[1]
+        data: result[1].rows
     };
 }
 
@@ -547,48 +457,50 @@ async function getAlertSummary() {
 
     const pool = await getPool();
 
-    const result = await pool.request().query(`
+    const result = await Promise.all([
+        pool.query(`
 
         SELECT
 
-            COUNT_BIG(*) AS TotalAlerts,
+            COUNT(*)::double precision AS "TotalAlerts",
 
-            COUNT_BIG(
-                CASE WHEN IsActive = 1 THEN 1 END
-            ) AS ActiveAlerts,
+            COUNT(
+                CASE WHEN IsActive = true THEN 1 END
+            )::double precision AS "ActiveAlerts",
 
-            COUNT_BIG(
-                CASE WHEN IsRead = 0 THEN 1 END
-            ) AS UnreadAlerts,
+            COUNT(
+                CASE WHEN IsRead = false THEN 1 END
+            )::double precision AS "UnreadAlerts",
 
-            COUNT_BIG(
+            COUNT(
                 CASE WHEN Severity = 'DANGER'
-                     AND IsActive = 1 THEN 1 END
-            ) AS DangerAlerts,
+                     AND IsActive = true THEN 1 END
+            )::double precision AS "DangerAlerts",
 
-            COUNT_BIG(
+            COUNT(
                 CASE WHEN Severity = 'WARNING'
-                     AND IsActive = 1 THEN 1 END
-            ) AS WarningAlerts
+                     AND IsActive = true THEN 1 END
+            )::double precision AS "WarningAlerts"
 
-        FROM Alerts;
+        FROM Alerts
+        `),
+        pool.query(`
+            SELECT
 
-        SELECT
+            r.RoomId AS "RoomId",
+            r.RoomName AS "RoomName",
+            r.RoomCode AS "RoomCode",
 
-            r.RoomId,
-            r.RoomName,
-            r.RoomCode,
+            COUNT(a.AlertId)::double precision
+                AS "TotalAlerts",
 
-            COUNT_BIG(a.AlertId)
-                AS TotalAlerts,
+            COUNT(
+                CASE WHEN a.IsActive = true THEN 1 END
+            )::double precision AS "ActiveAlerts",
 
-            COUNT_BIG(
-                CASE WHEN a.IsActive = 1 THEN 1 END
-            ) AS ActiveAlerts,
-
-            COUNT_BIG(
-                CASE WHEN a.IsRead = 0 THEN 1 END
-            ) AS UnreadAlerts
+            COUNT(
+                CASE WHEN a.IsRead = false THEN 1 END
+            )::double precision AS "UnreadAlerts"
 
         FROM Rooms r
 
@@ -603,14 +515,15 @@ async function getAlertSummary() {
             r.RoomName,
             r.RoomCode
 
-        ORDER BY r.RoomId;
-    `);
+        ORDER BY r.RoomId
+        `)
+    ]);
 
     return {
 
-        summary: result.recordsets[0][0],
+        summary: result[0].rows[0],
 
-        byRoom: result.recordsets[1]
+        byRoom: result[1].rows
     };
 }
 
@@ -620,20 +533,16 @@ async function markAlertAsRead(alertId) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
-
-        .input('id', sql.BigInt, alertId)
-
-        .query(`
+    const result = await pool.query(`
 
             UPDATE Alerts
 
-            SET IsRead = 1
+            SET IsRead = true
 
-            WHERE AlertId = @id;
-        `);
+            WHERE AlertId = $1
+    `, [alertId]);
 
-    return result.rowsAffected[0] > 0;
+    return result.rowCount > 0;
 }
 
 // ================= READ ALL ALERTS =================
@@ -642,16 +551,16 @@ async function markAllAlertsAsRead() {
 
     const pool = await getPool();
 
-    const result = await pool.request().query(`
+    const result = await pool.query(`
 
         UPDATE Alerts
 
-        SET IsRead = 1
+        SET IsRead = true
 
-        WHERE IsRead = 0;
+        WHERE IsRead = false
     `);
 
-    return result.rowsAffected[0];
+    return result.rowCount;
 }
 
 module.exports = {

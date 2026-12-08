@@ -143,8 +143,7 @@ async function register(data) {
     } catch (error) {
 
         if (
-            error.number === 2601
-            || error.number === 2627
+            error.code === '23505'
         ) {
 
             throw createError(

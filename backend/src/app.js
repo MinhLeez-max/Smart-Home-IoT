@@ -1,5 +1,6 @@
 const path = require('path');
 const express = require('express');
+const notificationRoutes = require('./routes/notifications.routes');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
@@ -76,7 +77,7 @@ app.get('/api/health', async (req, res) => {
 
         const pool = await getPool();
 
-        await pool.request().query(
+        await pool.query(
             'SELECT 1 AS OK'
         );
 
@@ -116,14 +117,14 @@ app.get(
 
             const pool = await getPool();
 
-            const result = await pool.request().query(`
+            const result = await pool.query(`
                 SELECT
-                    r.RoomId,
-                    r.RoomName,
-                    r.RoomCode,
-                    c.ControllerCode,
-                    c.IsOnline,
-                    c.Mode
+                    r.RoomId AS "RoomId",
+                    r.RoomName AS "RoomName",
+                    r.RoomCode AS "RoomCode",
+                    c.ControllerCode AS "ControllerCode",
+                    c.IsOnline AS "IsOnline",
+                    c.Mode AS "Mode"
                 FROM Rooms r
                 JOIN Controllers c
                     ON r.RoomId = c.RoomId
@@ -132,8 +133,8 @@ app.get(
 
             res.json({
                 success: true,
-                total: result.recordset.length,
-                data: result.recordset
+                total: result.rows.length,
+                data: result.rows
             });
 
         } catch (error) {
@@ -153,6 +154,13 @@ app.use(
     authenticate,
     authorize('ADMIN', 'USER'),
     mqttRoutes
+);
+
+app.use(
+    '/api/notifications',
+    authenticate,
+    authorize('ADMIN', 'USER'),
+    notificationRoutes
 );
 
 // ================= PROTECTED SMART HOME =================

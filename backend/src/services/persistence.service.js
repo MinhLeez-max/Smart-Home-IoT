@@ -1,3 +1,4 @@
+const { getAlertSensorCode, sendDeviceState, sendSensorAlert } = require('./notifications.service');
 
 const iotModel = require('../models/iot.model');
 
@@ -9,6 +10,8 @@ const {
 const controllerCache = new Map();
 
 const lastSensorSave = new Map();
+const doorMotion = new Map();
+const temperatureEpisodes = new Map();
 
 const listeners = new Map();
 
@@ -23,6 +26,9 @@ const SAVE_INTERVAL = Math.max(
     Number(process.env.SENSOR_SAVE_INTERVAL) || 30000
 );
 
+const configuredTemperatureLimit = Number(process.env.HIGH_TEMPERATURE_C?.trim() || '35');
+const HIGH_TEMPERATURE_C = Number.isFinite(configuredTemperatureLimit) ? configuredTemperatureLimit : 35;
+const TEMPERATURE_RECOVERY_C = HIGH_TEMPERATURE_C - 2;
 // ================= CONTROLLER CACHE =================
 
 async function getControllerInfo(deviceId) {
@@ -86,6 +92,71 @@ function enqueue(deviceId, task) {
     return next;
 }
 
+// Telemetry and the intrusion alert can describe the same motion episode.
+function handleDoorMotion(event, controllerId, firmwareAlert) {
+    const value = firmwareAlert ? undefined : event.data.motion;
+    if (!firmwareAlert && value !== true && value !== false && value !== 1 && value !== 0) return;
+
+    const state = doorMotion.get(event.deviceId) ?? { telemetryActive: false, notified: false };
+    const active = firmwareAlert ? firmwareAlert.active : value === true || value === 1;
+    if (!firmwareAlert) state.telemetryActive = active;
+
+    if (!active) {
+        if (!state.telemetryActive) state.notified = false;
+    } else if (!state.notified) {
+        state.notified = true;
+        sendPush(controllerId, event.room, firmwareAlert ?? {
+            type: 'MOTION_DETECTED',
+            sensorCode: 'motion',
+            message: 'Phát hiện chuyển động ở cửa.',
+        });
+    }
+    doorMotion.set(event.deviceId, state);
+}
+
+function handleTemperatureTelemetry(info, event) {
+    for (const sensor of info.sensors) {
+        if (sensor.SensorType !== 'TEMPERATURE') continue;
+
+        const value = event.data[sensor.SensorCode];
+        if (!Number.isFinite(value)) continue;
+
+        const episode = temperatureEpisodes.get(sensor.SensorId) ?? { telemetryHot: false, notified: false };
+        if (value <= TEMPERATURE_RECOVERY_C) {
+            if (episode.notified || episode.telemetryHot) temperatureEpisodes.delete(sensor.SensorId);
+        } else if (value >= HIGH_TEMPERATURE_C) {
+            if (!episode.notified) {
+                sendPush(info.ControllerId, event.room, {
+                    type: 'HIGH_TEMPERATURE',
+                    sensorCode: sensor.SensorCode,
+                    message: 'Nhiệt độ ' + value.toFixed(1) + ' °C, ngưỡng cảnh báo ' + HIGH_TEMPERATURE_C + ' °C.',
+                });
+            }
+            temperatureEpisodes.set(sensor.SensorId, { telemetryHot: true, notified: true });
+        }
+    }
+}
+
+function handleTemperatureFirmwareAlert(info, event, created) {
+    const sensorCode = getAlertSensorCode(event.data);
+    const sensor = info.sensors.find(item => item.SensorCode === sensorCode && item.SensorType === 'TEMPERATURE');
+    if (!sensor) return false;
+
+    const episode = temperatureEpisodes.get(sensor.SensorId);
+    if (!event.data.active) {
+        if (!episode?.telemetryHot) temperatureEpisodes.delete(sensor.SensorId);
+    } else if (created && !episode?.notified) {
+        temperatureEpisodes.set(sensor.SensorId, { telemetryHot: false, notified: true });
+        sendPush(info.ControllerId, event.room, event.data);
+    }
+    return true;
+}
+function sendPush(controllerId, room, alert) {
+    void sendSensorAlert(controllerId, room, alert).catch(error => {
+        console.error('[PUSH]', error.message);
+    });
+}
+
 // ================= TELEMETRY =================
 
 async function handleTelemetry(event) {
@@ -101,6 +172,8 @@ async function handleTelemetry(event) {
     const data = event.data;
 
     const controllerId = info.ControllerId;
+    if (event.room === 'security') handleDoorMotion(event, controllerId);
+    handleTemperatureTelemetry(info, event);
 
     const mode = ['AUTO', 'MANUAL']
         .includes(data.mode)
@@ -117,6 +190,8 @@ async function handleTelemetry(event) {
         mode,
         timestamp
     );
+
+    await persistDeviceStates(info, event);
 
     // Chi luu lich su moi 30 giay
 
@@ -170,13 +245,11 @@ async function handleTelemetry(event) {
 // ================= STATE =================
 
 async function handleState(event) {
+    const info = await getControllerInfo(event.deviceId);
+    if (info) await persistDeviceStates(info, event);
+}
 
-    const info = await getControllerInfo(
-        event.deviceId
-    );
-
-    if (!info) return;
-
+async function persistDeviceStates(info, event) {
     const data = event.data;
 
     for (const device of info.devices) {
@@ -196,13 +269,19 @@ async function handleState(event) {
             continue;
         }
 
-        const changed =
+        const { changed, transition } =
             await iotModel.updateDeviceState(
                 device.DeviceId,
                 value,
                 'ESP32',
                 event.retained
             );
+
+        if (transition) {
+            void sendDeviceState(device.DeviceId, event.room, value).catch(error => {
+                console.error('[PUSH]', error.message);
+            });
+        }
 
         if (changed) {
 
@@ -230,6 +309,8 @@ async function handleStatus(event) {
     );
 
     if (!info) return;
+
+    if (!event.online) doorMotion.delete(event.deviceId);
 
     await iotModel.updateController(
         info.ControllerId,
@@ -271,10 +352,16 @@ async function handleAlert(event) {
         return;
     }
 
-    await iotModel.saveAlert(
-        info.ControllerId,
-        data
-    );
+    const created = await iotModel.saveAlert(info.ControllerId, data);
+    if (!event.retained) {
+        if (event.room === 'security' && getAlertSensorCode(data) === 'motion') {
+            handleDoorMotion(event, info.ControllerId, data);
+        } else {
+            const handledTemperature = data.type === 'HIGH_TEMPERATURE' &&
+                handleTemperatureFirmwareAlert(info, event, created);
+            if (created && !handledTemperature) sendPush(info.ControllerId, event.room, data);
+        }
+    }
 
     console.log(
         `[DB ALERT] ${event.room}:`,
@@ -429,7 +516,7 @@ async function startPersistence() {
     started = true;
 
     console.log(
-        'SQL Server persistence service started!'
+        'PostgreSQL persistence service started!'
     );
 
     console.log(
@@ -461,6 +548,8 @@ async function stopPersistence() {
     queues.clear();
     controllerCache.clear();
     lastSensorSave.clear();
+    doorMotion.clear();
+    temperatureEpisodes.clear();
 
     started = false;
 }

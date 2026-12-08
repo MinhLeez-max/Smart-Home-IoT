@@ -35,7 +35,7 @@ async function startServer() {
 
     try {
 
-        // 1. Ket noi SQL Server
+        // 1. Ket noi PostgreSQL
         await connectDB();
 
         initSocket(server);
@@ -59,7 +59,7 @@ async function startServer() {
                 `Server: http://localhost:${PORT}`
             );
 
-            console.log('Database: SQL Server');
+            console.log('Database: PostgreSQL');
 
             console.log('MQTT: HiveMQ');
 

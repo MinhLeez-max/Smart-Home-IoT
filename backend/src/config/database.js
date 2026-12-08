@@ -1,95 +1,73 @@
+const fs = require('node:fs');
+const { Pool } = require('pg');
 
-const sql = require('mssql');
-
-const config = {
-    server: process.env.DB_SERVER,
-
-    port: Number(process.env.DB_PORT || 1433),
-
-    database: process.env.DB_NAME,
-
-    user: process.env.DB_USER,
-
-    password: process.env.DB_PASSWORD,
-
-    options: {
-        encrypt: process.env.DB_ENCRYPT === 'true',
-
-        trustServerCertificate:
-            process.env.DB_TRUST_CERT === 'true'
-    },
-
-    pool: {
-        max: 10,
-        min: 0,
-        idleTimeoutMillis: 30000
-    },
-
-    connectionTimeout: 15000,
-
-    requestTimeout: 30000
-};
-
-let poolPromise = null;
+let poolPromise;
 
 function connectDB() {
-
     if (!poolPromise) {
+        const connectionString = process.env.DATABASE_URL;
+        if (!connectionString) throw new Error('DATABASE_URL is required');
 
-        const pool = new sql.ConnectionPool(config);
+        const url = new URL(connectionString);
+        for (const key of ['sslmode', 'sslcert', 'sslkey', 'sslrootcert', 'ssl']) {
+            if (url.searchParams.has(key)) {
+                throw new Error('Configure database TLS with DATABASE_CA_FILE, without SSL options in DATABASE_URL');
+            }
+        }
 
-        pool.on('error', (error) => {
-            console.error(
-                'SQL Server pool error:',
-                error.message
-            );
+        const caFile = process.env.DATABASE_CA_FILE;
+        const pool = new Pool({
+            connectionString,
+            ssl: caFile
+                ? { ca: fs.readFileSync(caFile), rejectUnauthorized: true }
+                : { rejectUnauthorized: true },
+            max: 5,
+            idleTimeoutMillis: 30000,
+            connectionTimeoutMillis: 15000,
+            statement_timeout: 30000
         });
 
-        poolPromise = pool.connect()
-            .then((connectedPool) => {
+        pool.on('error', error => {
+            console.error('PostgreSQL pool error:', error.message);
+        });
 
-                console.log(
-                    'SQL Server connected successfully!'
-                );
-
-                return connectedPool;
-            })
-            .catch((error) => {
-
-                poolPromise = null;
-
-                console.error(
-                    'SQL Server connection failed:',
-                    error.message
-                );
-
-                throw error;
-            });
+        poolPromise = pool.query('SELECT 1').then(() => pool).catch(async error => {
+            poolPromise = null;
+            await pool.end();
+            throw error;
+        });
     }
-
     return poolPromise;
 }
 
-async function getPool() {
-
-    return connectDB();
-}
-
 async function closeDB() {
-
     if (poolPromise) {
-
         const pool = await poolPromise;
-
-        await pool.close();
-
+        await pool.end();
         poolPromise = null;
     }
 }
 
-module.exports = {
-    sql,
-    connectDB,
-    getPool,
-    closeDB
-};
+async function withTransaction(work) {
+    const pool = await connectDB();
+    const client = await pool.connect();
+    let releaseError;
+
+    try {
+        await client.query('BEGIN');
+        const result = await work(client);
+        await client.query('COMMIT');
+        return result;
+    } catch (error) {
+        try {
+            await client.query('ROLLBACK');
+        } catch (rollbackError) {
+            releaseError = rollbackError;
+        }
+        throw error;
+    } finally {
+        client.release(releaseError);
+    }
+}
+
+module.exports = { connectDB, getPool: connectDB, closeDB, withTransaction };

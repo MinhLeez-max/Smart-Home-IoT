@@ -1,8 +1,5 @@
 
-const {
-    sql,
-    getPool
-} = require('../config/database');
+const { getPool } = require('../config/database');
 
 // ================= ROOMS =================
 
@@ -10,63 +7,61 @@ async function getRooms() {
 
     const pool = await getPool();
 
-    const result = await pool.request().query(`
+    const result = await pool.query(`
         SELECT
-            r.RoomId,
-            r.RoomName,
-            r.RoomCode,
-            r.Icon,
-            r.Description,
+            r.RoomId AS "RoomId",
+            r.RoomName AS "RoomName",
+            r.RoomCode AS "RoomCode",
+            r.Icon AS "Icon",
+            r.Description AS "Description",
 
             (
-                SELECT COUNT(*)
+                SELECT COUNT(*)::double precision
                 FROM Controllers c
                 WHERE c.RoomId = r.RoomId
-            ) AS TotalControllers,
+            ) AS "TotalControllers",
 
             (
-                SELECT COUNT(*)
+                SELECT COUNT(*)::double precision
                 FROM Controllers c
                 WHERE c.RoomId = r.RoomId
-                  AND c.IsOnline = 1
-            ) AS OnlineControllers,
+                  AND c.IsOnline = true
+            ) AS "OnlineControllers",
 
             (
-                SELECT COUNT(*)
+                SELECT COUNT(*)::double precision
                 FROM Devices d
                 JOIN Controllers c
                     ON d.ControllerId = c.ControllerId
                 WHERE c.RoomId = r.RoomId
-            ) AS TotalDevices,
+            ) AS "TotalDevices",
 
             (
-                SELECT COUNT(*)
+                SELECT COUNT(*)::double precision
                 FROM Sensors s
                 JOIN Controllers c
                     ON s.ControllerId = c.ControllerId
                 WHERE c.RoomId = r.RoomId
-            ) AS TotalSensors
+            ) AS "TotalSensors"
 
         FROM Rooms r
         ORDER BY r.RoomId
     `);
 
-    return result.recordset;
+    return result.rows;
 }
 
 async function getRoomById(roomId) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
-        .input('roomId', sql.Int, roomId)
-        .query(`
-            SELECT *
+    const result = await pool.query(`
+            SELECT RoomId AS "RoomId", RoomName AS "RoomName", RoomCode AS "RoomCode", Icon AS "Icon", Description AS "Description"
             FROM Rooms
-            WHERE RoomId = @roomId
-        `);
+            WHERE RoomId = $1
+    `, [roomId]);
 
-    return result.recordset[0] || null;
+    return result.rows[0] || null;
 }
 
 // ================= CONTROLLERS =================
@@ -75,28 +70,26 @@ async function getControllers(roomId = null) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
-        .input('roomId', sql.Int, roomId)
-        .query(`
+    const result = await pool.query(`
             SELECT
-                c.ControllerId,
-                c.ControllerCode,
-                c.ControllerName,
-                c.RoomId,
-                r.RoomName,
-                r.RoomCode,
-                c.IsOnline,
-                c.Mode,
-                c.LastSeen
+                c.ControllerId AS "ControllerId",
+                c.ControllerCode AS "ControllerCode",
+                c.ControllerName AS "ControllerName",
+                c.RoomId AS "RoomId",
+                r.RoomName AS "RoomName",
+                r.RoomCode AS "RoomCode",
+                c.IsOnline AS "IsOnline",
+                c.Mode AS "Mode",
+                c.LastSeen AS "LastSeen"
             FROM Controllers c
             JOIN Rooms r
                 ON c.RoomId = r.RoomId
-            WHERE @roomId IS NULL
-               OR c.RoomId = @roomId
+            WHERE $1::integer IS NULL
+               OR c.RoomId = $1::integer
             ORDER BY c.ControllerId
-        `);
+    `, [roomId]);
 
-    return result.recordset;
+    return result.rows;
 }
 
 // ================= DEVICES =================
@@ -105,28 +98,26 @@ async function getDevices(roomId = null) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
-        .input('roomId', sql.Int, roomId)
-        .query(`
+    const result = await pool.query(`
             SELECT
-                d.DeviceId,
-                d.DeviceName,
-                d.DeviceCode,
-                d.DeviceType,
-                d.Icon,
-                d.IsControllable,
+                d.DeviceId AS "DeviceId",
+                d.DeviceName AS "DeviceName",
+                d.DeviceCode AS "DeviceCode",
+                d.DeviceType AS "DeviceType",
+                d.Icon AS "Icon",
+                d.IsControllable AS "IsControllable",
 
-                c.ControllerId,
-                c.ControllerCode,
-                c.IsOnline,
-                c.Mode,
+                c.ControllerId AS "ControllerId",
+                c.ControllerCode AS "ControllerCode",
+                c.IsOnline AS "IsOnline",
+                c.Mode AS "Mode",
 
-                r.RoomId,
-                r.RoomName,
-                r.RoomCode,
+                r.RoomId AS "RoomId",
+                r.RoomName AS "RoomName",
+                r.RoomCode AS "RoomCode",
 
-                ds.StateValue,
-                ds.UpdatedAt
+                ds.StateValue AS "StateValue",
+                ds.UpdatedAt AS "UpdatedAt"
 
             FROM Devices d
 
@@ -139,41 +130,39 @@ async function getDevices(roomId = null) {
             LEFT JOIN DeviceStates ds
                 ON d.DeviceId = ds.DeviceId
 
-            WHERE @roomId IS NULL
-               OR r.RoomId = @roomId
+            WHERE $1::integer IS NULL
+               OR r.RoomId = $1::integer
 
             ORDER BY r.RoomId, d.DeviceId
-        `);
+    `, [roomId]);
 
-    return result.recordset;
+    return result.rows;
 }
 
 async function getDeviceById(deviceId) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
-        .input('deviceId', sql.Int, deviceId)
-        .query(`
+    const result = await pool.query(`
             SELECT
-                d.DeviceId,
-                d.DeviceName,
-                d.DeviceCode,
-                d.DeviceType,
-                d.Icon,
-                d.IsControllable,
+                d.DeviceId AS "DeviceId",
+                d.DeviceName AS "DeviceName",
+                d.DeviceCode AS "DeviceCode",
+                d.DeviceType AS "DeviceType",
+                d.Icon AS "Icon",
+                d.IsControllable AS "IsControllable",
 
-                c.ControllerId,
-                c.ControllerCode,
-                c.IsOnline,
-                c.Mode,
+                c.ControllerId AS "ControllerId",
+                c.ControllerCode AS "ControllerCode",
+                c.IsOnline AS "IsOnline",
+                c.Mode AS "Mode",
 
-                r.RoomId,
-                r.RoomName,
-                r.RoomCode,
+                r.RoomId AS "RoomId",
+                r.RoomName AS "RoomName",
+                r.RoomCode AS "RoomCode",
 
-                ds.StateValue,
-                ds.UpdatedAt
+                ds.StateValue AS "StateValue",
+                ds.UpdatedAt AS "UpdatedAt"
 
             FROM Devices d
 
@@ -186,10 +175,10 @@ async function getDeviceById(deviceId) {
             LEFT JOIN DeviceStates ds
                 ON d.DeviceId = ds.DeviceId
 
-            WHERE d.DeviceId = @deviceId
-        `);
+            WHERE d.DeviceId = $1
+    `, [deviceId]);
 
-    return result.recordset[0] || null;
+    return result.rows[0] || null;
 }
 
 // ================= SENSORS =================
@@ -198,26 +187,24 @@ async function getSensors(roomId) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
-        .input('roomId', sql.Int, roomId)
-        .query(`
+    const result = await pool.query(`
             SELECT
-                s.SensorId,
-                s.SensorName,
-                s.SensorCode,
-                s.SensorType,
-                s.Unit,
+                s.SensorId AS "SensorId",
+                s.SensorName AS "SensorName",
+                s.SensorCode AS "SensorCode",
+                s.SensorType AS "SensorType",
+                s.Unit AS "Unit",
 
-                c.ControllerId,
-                c.ControllerCode,
-                c.IsOnline,
+                c.ControllerId AS "ControllerId",
+                c.ControllerCode AS "ControllerCode",
+                c.IsOnline AS "IsOnline",
 
-                r.RoomId,
-                r.RoomName,
-                r.RoomCode,
+                r.RoomId AS "RoomId",
+                r.RoomName AS "RoomName",
+                r.RoomCode AS "RoomCode",
 
-                latest.SensorValue,
-                latest.RecordedAt
+                latest.SensorValue AS "SensorValue",
+                latest.RecordedAt AS "RecordedAt"
 
             FROM Sensors s
 
@@ -227,8 +214,8 @@ async function getSensors(roomId) {
             JOIN Rooms r
                 ON c.RoomId = r.RoomId
 
-            OUTER APPLY (
-                SELECT TOP 1
+            LEFT JOIN LATERAL (
+                SELECT
                     sr.SensorValue,
                     sr.RecordedAt
                 FROM SensorReadings sr
@@ -236,37 +223,36 @@ async function getSensors(roomId) {
                 ORDER BY
                     sr.RecordedAt DESC,
                     sr.ReadingId DESC
-            ) latest
+                LIMIT 1
+            ) latest ON true
 
-            WHERE r.RoomId = @roomId
+            WHERE r.RoomId = $1
 
             ORDER BY s.SensorId
-        `);
+    `, [roomId]);
 
-    return result.recordset;
+    return result.rows;
 }
 
 async function getLatestSensor(sensorId) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
-        .input('sensorId', sql.Int, sensorId)
-        .query(`
+    const result = await pool.query(`
             SELECT
-                s.SensorId,
-                s.SensorName,
-                s.SensorCode,
-                s.SensorType,
-                s.Unit,
+                s.SensorId AS "SensorId",
+                s.SensorName AS "SensorName",
+                s.SensorCode AS "SensorCode",
+                s.SensorType AS "SensorType",
+                s.Unit AS "Unit",
 
-                r.RoomId,
-                r.RoomName,
+                r.RoomId AS "RoomId",
+                r.RoomName AS "RoomName",
 
-                c.IsOnline,
+                c.IsOnline AS "IsOnline",
 
-                latest.SensorValue,
-                latest.RecordedAt
+                latest.SensorValue AS "SensorValue",
+                latest.RecordedAt AS "RecordedAt"
 
             FROM Sensors s
 
@@ -276,8 +262,8 @@ async function getLatestSensor(sensorId) {
             JOIN Rooms r
                 ON c.RoomId = r.RoomId
 
-            OUTER APPLY (
-                SELECT TOP 1
+            LEFT JOIN LATERAL (
+                SELECT
                     sr.SensorValue,
                     sr.RecordedAt
                 FROM SensorReadings sr
@@ -285,12 +271,13 @@ async function getLatestSensor(sensorId) {
                 ORDER BY
                     sr.RecordedAt DESC,
                     sr.ReadingId DESC
-            ) latest
+                LIMIT 1
+            ) latest ON true
 
-            WHERE s.SensorId = @sensorId
-        `);
+            WHERE s.SensorId = $1
+    `, [sensorId]);
 
-    return result.recordset[0] || null;
+    return result.rows[0] || null;
 }
 
 // ================= DASHBOARD =================
@@ -299,51 +286,51 @@ async function getDashboard() {
 
     const pool = await getPool();
 
-    const result = await pool.request().query(`
+    const result = await pool.query(`
         SELECT
 
-            (SELECT COUNT(*) FROM Rooms)
-                AS TotalRooms,
+            (SELECT COUNT(*)::double precision FROM Rooms)
+                AS "TotalRooms",
 
-            (SELECT COUNT(*) FROM Controllers)
-                AS TotalControllers,
+            (SELECT COUNT(*)::double precision FROM Controllers)
+                AS "TotalControllers",
 
-            (SELECT COUNT(*) FROM Controllers
-             WHERE IsOnline = 1)
-                AS OnlineControllers,
+            (SELECT COUNT(*)::double precision FROM Controllers
+             WHERE IsOnline = true)
+                AS "OnlineControllers",
 
-            (SELECT COUNT(*) FROM Controllers
-             WHERE IsOnline = 0)
-                AS OfflineControllers,
+            (SELECT COUNT(*)::double precision FROM Controllers
+             WHERE IsOnline = false)
+                AS "OfflineControllers",
 
-            (SELECT COUNT(*) FROM Devices)
-                AS TotalDevices,
+            (SELECT COUNT(*)::double precision FROM Devices)
+                AS "TotalDevices",
 
-            (SELECT COUNT(*)
+            (SELECT COUNT(*)::double precision
              FROM Devices d
              JOIN DeviceStates ds
                  ON d.DeviceId = ds.DeviceId
              JOIN Controllers c
                  ON d.ControllerId = c.ControllerId
-             WHERE ds.StateValue = 1
-               AND c.IsOnline = 1
+             WHERE ds.StateValue = true
+               AND c.IsOnline = true
                AND d.DeviceType IN
                    ('LIGHT', 'FAN', 'PUMP'))
-                AS ActiveDevices,
+                AS "ActiveDevices",
 
-            (SELECT COUNT(*) FROM Sensors)
-                AS TotalSensors,
+            (SELECT COUNT(*)::double precision FROM Sensors)
+                AS "TotalSensors",
 
-            (SELECT COUNT(*) FROM Alerts
-             WHERE IsActive = 1)
-                AS ActiveAlerts,
+            (SELECT COUNT(*)::double precision FROM Alerts
+             WHERE IsActive = true)
+                AS "ActiveAlerts",
 
-            (SELECT COUNT(*) FROM Alerts
-             WHERE IsRead = 0)
-                AS UnreadAlerts
+            (SELECT COUNT(*)::double precision FROM Alerts
+             WHERE IsRead = false)
+                AS "UnreadAlerts"
     `);
 
-    return result.recordset[0];
+    return result.rows[0];
 }
 
 module.exports = {

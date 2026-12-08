@@ -1,8 +1,5 @@
 
-const {
-    sql,
-    getPool
-} = require('../config/database');
+const { getPool } = require('../config/database');
 
 // ================= GET DEVICE =================
 
@@ -10,26 +7,24 @@ async function getDeviceForControl(deviceId) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
-        .input('deviceId', sql.Int, deviceId)
-        .query(`
+    const result = await pool.query(`
             SELECT
-                d.DeviceId,
-                d.DeviceName,
-                d.DeviceCode,
-                d.DeviceType,
-                d.IsControllable,
+                d.DeviceId AS "DeviceId",
+                d.DeviceName AS "DeviceName",
+                d.DeviceCode AS "DeviceCode",
+                d.DeviceType AS "DeviceType",
+                d.IsControllable AS "IsControllable",
 
-                c.ControllerId,
-                c.ControllerCode,
-                c.MqttTopic,
-                c.IsOnline,
-                c.Mode,
+                c.ControllerId AS "ControllerId",
+                c.ControllerCode AS "ControllerCode",
+                c.MqttTopic AS "MqttTopic",
+                c.IsOnline AS "IsOnline",
+                c.Mode AS "Mode",
 
-                r.RoomCode,
-                r.RoomName,
+                r.RoomCode AS "RoomCode",
+                r.RoomName AS "RoomName",
 
-                ds.StateValue
+                ds.StateValue AS "StateValue"
 
             FROM Devices d
 
@@ -42,10 +37,10 @@ async function getDeviceForControl(deviceId) {
             LEFT JOIN DeviceStates ds
                 ON d.DeviceId = ds.DeviceId
 
-            WHERE d.DeviceId = @deviceId
-        `);
+            WHERE d.DeviceId = $1
+    `, [deviceId]);
 
-    return result.recordset[0] || null;
+    return result.rows[0] || null;
 }
 
 // ================= GET CONTROLLER =================
@@ -54,28 +49,26 @@ async function getControllerForControl(controllerId) {
 
     const pool = await getPool();
 
-    const result = await pool.request()
-        .input('id', sql.Int, controllerId)
-        .query(`
+    const result = await pool.query(`
             SELECT
-                c.ControllerId,
-                c.ControllerCode,
-                c.ControllerName,
-                c.MqttTopic,
-                c.IsOnline,
-                c.Mode,
-                r.RoomCode,
-                r.RoomName
+                c.ControllerId AS "ControllerId",
+                c.ControllerCode AS "ControllerCode",
+                c.ControllerName AS "ControllerName",
+                c.MqttTopic AS "MqttTopic",
+                c.IsOnline AS "IsOnline",
+                c.Mode AS "Mode",
+                r.RoomCode AS "RoomCode",
+                r.RoomName AS "RoomName"
 
             FROM Controllers c
 
             JOIN Rooms r
                 ON c.RoomId = r.RoomId
 
-            WHERE c.ControllerId = @id
-        `);
+            WHERE c.ControllerId = $1
+    `, [controllerId]);
 
-    return result.recordset[0] || null;
+    return result.rows[0] || null;
 }
 
 module.exports = {
