@@ -1,262 +1,141 @@
-
-USE SmartHomeDB;
-GO
-
-SET XACT_ABORT ON;
-BEGIN TRANSACTION;
-
--- =============================================
--- 1. THEM PHAN QUYEN
--- =============================================
-
-INSERT INTO Roles (RoleName)
-VALUES ('ADMIN'), ('USER');
-
--- =============================================
--- 2. THEM 5 PHONG
--- =============================================
-
-INSERT INTO Rooms
-    (RoomName, RoomCode, Icon, Description)
-VALUES
-    (N'Phòng khách', 'livingroom', 'sofa',
-     N'Giám sát nhiệt độ, độ ẩm, đèn và quạt'),
-
-    (N'Phòng ngủ', 'bedroom', 'bed-double',
-     N'Điều khiển đèn ngủ và rèm cửa'),
-
-    (N'Nhà bếp', 'kitchen', 'cooking-pot',
-     N'Giám sát khí gas và nhiệt độ'),
-
-    (N'Cửa và an ninh', 'security', 'shield-check',
-     N'Kiểm soát ra vào và cảnh báo an ninh'),
-
-    (N'Sân vườn', 'garden', 'sprout',
-     N'Tưới cây và chiếu sáng tự động');
-
--- =============================================
--- 3. THEM 5 ESP32
--- =============================================
-
-DECLARE @Prefix VARCHAR(100) =
-    'smarthome-student-261126';
-
-INSERT INTO Controllers
-    (RoomId, ControllerCode, ControllerName, MqttTopic)
-SELECT
-    r.RoomId,
-    v.ControllerCode,
-    v.ControllerName,
-    CONCAT(@Prefix, '/', r.RoomCode)
-FROM Rooms r
-JOIN (VALUES
-    ('livingroom', 'esp32-01', N'ESP32 Phòng khách'),
-    ('bedroom', 'esp32-02', N'ESP32 Phòng ngủ'),
-    ('kitchen', 'esp32-03', N'ESP32 Nhà bếp'),
-    ('security', 'esp32-04', N'ESP32 An ninh'),
-    ('garden', 'esp32-05', N'ESP32 Sân vườn')
-) v(RoomCode, ControllerCode, ControllerName)
-ON r.RoomCode = v.RoomCode;
-
--- =============================================
--- 4. THEM THIET BI
--- =============================================
-
-INSERT INTO Devices
-    (ControllerId, DeviceName, DeviceCode,
-     DeviceType, IsControllable, Icon)
-SELECT
-    c.ControllerId,
-    v.DeviceName,
-    v.DeviceCode,
-    v.DeviceType,
-    v.IsControllable,
-    v.Icon
-FROM Controllers c
-JOIN (VALUES
-
-    -- Phong khach
-    ('esp32-01', N'Đèn phòng khách',
-     'light', 'LIGHT', 1, 'lightbulb'),
-
-    ('esp32-01', N'Quạt phòng khách',
-     'fan', 'FAN', 1, 'fan'),
-
-    -- Phong ngu
-    ('esp32-02', N'Đèn phòng ngủ',
-     'light', 'LIGHT', 1, 'lightbulb'),
-
-    ('esp32-02', N'Rèm cửa',
-     'curtain', 'CURTAIN', 1, 'blinds'),
-
-    -- Nha bep
-    ('esp32-03', N'Đèn nhà bếp',
-     'light', 'LIGHT', 1, 'lightbulb'),
-
-    ('esp32-03', N'Quạt thông gió',
-     'fan', 'FAN', 1, 'fan'),
-
-    ('esp32-03', N'Còi và đèn cảnh báo',
-     'alarm', 'ALARM', 0, 'siren'),
-
-    -- An ninh
-    ('esp32-04', N'Khóa cửa',
-     'lock', 'LOCK', 1, 'lock'),
-
-    ('esp32-04', N'Chế độ bảo vệ',
-     'armed', 'SECURITY', 1, 'shield-check'),
-
-    ('esp32-04', N'Còi an ninh',
-     'alarm', 'ALARM', 0, 'siren'),
-
-    -- San vuon
-    ('esp32-05', N'Máy bơm nước',
-     'pump', 'PUMP', 1, 'droplets'),
-
-    ('esp32-05', N'Đèn sân vườn',
-     'light', 'LIGHT', 1, 'lightbulb')
-
-) v(ControllerCode, DeviceName, DeviceCode,
-    DeviceType, IsControllable, Icon)
-ON c.ControllerCode = v.ControllerCode;
-
--- =============================================
--- 5. THEM CAM BIEN
--- =============================================
-
-INSERT INTO Sensors
-    (ControllerId, SensorName, SensorCode,
-     SensorType, Unit)
-SELECT
-    c.ControllerId,
-    v.SensorName,
-    v.SensorCode,
-    v.SensorType,
-    v.Unit
-FROM Controllers c
-JOIN (VALUES
-
-    -- Phong khach
-    ('esp32-01', N'Nhiệt độ',
-     'temperature', 'TEMPERATURE', N'°C'),
-
-    ('esp32-01', N'Độ ẩm không khí',
-     'humidity', 'HUMIDITY', N'%'),
-
-    ('esp32-01', N'Chuyển động',
-     'motion', 'MOTION', N'Boolean'),
-
-    -- Phong ngu
-    ('esp32-02', N'Nhiệt độ',
-     'temperature', 'TEMPERATURE', N'°C'),
-
-    ('esp32-02', N'Độ ẩm không khí',
-     'humidity', 'HUMIDITY', N'%'),
-
-    ('esp32-02', N'Ánh sáng',
-     'lux', 'LIGHT_LEVEL', N'lux'),
-
-    -- Nha bep
-    ('esp32-03', N'Nhiệt độ',
-     'temperature', 'TEMPERATURE', N'°C'),
-
-    ('esp32-03', N'Độ ẩm không khí',
-     'humidity', 'HUMIDITY', N'%'),
-
-    ('esp32-03', N'Phát hiện khí gas',
-     'gasDetected', 'GAS', N'Boolean'),
-
-    -- An ninh
-    ('esp32-04', N'Chuyển động',
-     'motion', 'MOTION', N'Boolean'),
-
-    -- San vuon
-    ('esp32-05', N'Độ ẩm đất',
-     'soilMoisture', 'SOIL_MOISTURE', N'%'),
-
-    ('esp32-05', N'Ánh sáng',
-     'lux', 'LIGHT_LEVEL', N'lux')
-
-) v(ControllerCode, SensorName, SensorCode,
-    SensorType, Unit)
-ON c.ControllerCode = v.ControllerCode;
-
--- =============================================
--- 6. KHOI TAO TRANG THAI THIET BI
--- NULL = CHUA NHAN DU LIEU TU ESP32
--- =============================================
-
-INSERT INTO DeviceStates (DeviceId, StateValue)
-SELECT DeviceId, NULL
-FROM Devices;
-
--- =============================================
--- 7. THEM QUY TAC TU DONG HOA
--- =============================================
-
-INSERT INTO AutomationRules
-    (RoomId, RuleName, SensorId, Operator,
-     Threshold, TargetDeviceId, ActionValue)
-SELECT
-    c.RoomId,
-    v.RuleName,
-    s.SensorId,
-    v.Operator,
-    v.Threshold,
-    d.DeviceId,
-    v.ActionValue
-FROM Controllers c
-JOIN (VALUES
-
-    ('esp32-01', N'Bật đèn khi có người',
-     'motion', '=', 1, 'light', 1),
-
-    ('esp32-01', N'Tắt đèn khi không có người',
-     'motion', '=', 0, 'light', 0),
-
-    ('esp32-01', N'Bật quạt khi nóng',
-     'temperature', '>=', 30, 'fan', 1),
-
-    ('esp32-01', N'Tắt quạt khi mát',
-     'temperature', '<', 30, 'fan', 0),
-
-    ('esp32-02', N'Bật đèn khi trời tối',
-     'lux', '<', 100, 'light', 1),
-
-    ('esp32-02', N'Tắt đèn khi trời sáng',
-     'lux', '>=', 100, 'light', 0),
-
-    ('esp32-02', N'Mở rèm khi trời sáng',
-     'lux', '>=', 100, 'curtain', 1),
-
-    ('esp32-02', N'Đóng rèm khi trời tối',
-     'lux', '<', 100, 'curtain', 0),
-
-    ('esp32-05', N'Bật bơm khi đất khô',
-     'soilMoisture', '<', 30, 'pump', 1),
-
-    ('esp32-05', N'Tắt bơm khi đất đủ ẩm',
-     'soilMoisture', '>=', 60, 'pump', 0),
-
-    ('esp32-05', N'Bật đèn sân vườn',
-     'lux', '<', 100, 'light', 1),
-
-    ('esp32-05', N'Tắt đèn sân vườn',
-     'lux', '>=', 100, 'light', 0)
-
-) v(ControllerCode, RuleName, SensorCode,
-    Operator, Threshold, DeviceCode, ActionValue)
-ON c.ControllerCode = v.ControllerCode
-
-JOIN Sensors s
-ON s.ControllerId = c.ControllerId
-AND s.SensorCode = v.SensorCode
-
-JOIN Devices d
-ON d.ControllerId = c.ControllerId
-AND d.DeviceCode = v.DeviceCode;
-
-COMMIT TRANSACTION;
-
-PRINT N'Them du lieu khoi tao thanh cong!';
-GO
+BEGIN;
+
+SET LOCAL search_path TO public;
+
+CREATE TABLE Roles (
+    RoleId integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    RoleName varchar(20) NOT NULL UNIQUE
+);
+
+CREATE TABLE Users (
+    UserId integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    RoleId integer NOT NULL REFERENCES Roles (RoleId),
+    FullName varchar(100) NOT NULL,
+    Email varchar(255) NOT NULL UNIQUE,
+    PasswordHash varchar(255) NOT NULL,
+    Phone varchar(20),
+    IsActive boolean NOT NULL DEFAULT true,
+    CreatedAt timestamptz NOT NULL DEFAULT now(),
+    UpdatedAt timestamptz
+);
+
+CREATE TABLE Rooms (
+    RoomId integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    RoomName text NOT NULL,
+    RoomCode varchar(50) NOT NULL UNIQUE,
+    Icon text,
+    Description text
+);
+
+CREATE TABLE Controllers (
+    ControllerId integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    RoomId integer NOT NULL REFERENCES Rooms (RoomId),
+    ControllerCode varchar(50) NOT NULL UNIQUE,
+    ControllerName text NOT NULL,
+    MqttTopic text NOT NULL UNIQUE,
+    IsOnline boolean NOT NULL DEFAULT false,
+    Mode varchar(10) NOT NULL DEFAULT 'AUTO' CHECK (Mode IN ('AUTO', 'MANUAL')),
+    LastSeen timestamptz
+);
+
+CREATE TABLE Devices (
+    DeviceId integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ControllerId integer NOT NULL REFERENCES Controllers (ControllerId),
+    DeviceName text NOT NULL,
+    DeviceCode varchar(50) NOT NULL,
+    DeviceType varchar(50) NOT NULL,
+    IsControllable boolean NOT NULL DEFAULT false,
+    Icon text,
+    UNIQUE (ControllerId, DeviceCode)
+);
+
+CREATE TABLE Sensors (
+    SensorId integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ControllerId integer NOT NULL REFERENCES Controllers (ControllerId),
+    SensorName text NOT NULL,
+    SensorCode varchar(50) NOT NULL,
+    SensorType varchar(50) NOT NULL,
+    Unit text,
+    UNIQUE (ControllerId, SensorCode)
+);
+
+CREATE TABLE DeviceStates (
+    DeviceId integer PRIMARY KEY REFERENCES Devices (DeviceId),
+    StateValue boolean,
+    UpdatedAt timestamptz
+);
+
+CREATE TABLE SensorReadings (
+    ReadingId bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    SensorId integer NOT NULL REFERENCES Sensors (SensorId),
+    SensorValue double precision NOT NULL,
+    RecordedAt timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE DeviceLogs (
+    LogId bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    DeviceId integer NOT NULL REFERENCES Devices (DeviceId),
+    OldState boolean,
+    NewState boolean NOT NULL,
+    Source varchar(30),
+    UserId integer REFERENCES Users (UserId),
+    CreatedAt timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE AccessLogs (
+    LogId bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ControllerId integer NOT NULL REFERENCES Controllers (ControllerId),
+    EventType varchar(50) NOT NULL,
+    Source varchar(30),
+    IsLocked boolean,
+    FailedAttempts integer,
+    UserId integer REFERENCES Users (UserId),
+    CreatedAt timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE Alerts (
+    AlertId bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ControllerId integer NOT NULL REFERENCES Controllers (ControllerId),
+    AlertType varchar(50) NOT NULL,
+    Message varchar(500),
+    Severity varchar(20) NOT NULL,
+    IsActive boolean NOT NULL DEFAULT true,
+    IsRead boolean NOT NULL DEFAULT false,
+    CreatedAt timestamptz NOT NULL DEFAULT now(),
+    ResolvedAt timestamptz
+);
+
+CREATE TABLE AutomationRules (
+    RuleId integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    RoomId integer NOT NULL REFERENCES Rooms (RoomId),
+    RuleName text NOT NULL,
+    SensorId integer NOT NULL REFERENCES Sensors (SensorId),
+    Operator varchar(2) NOT NULL CHECK (Operator IN ('=', '<>', '<', '<=', '>', '>=')),
+    Threshold double precision NOT NULL,
+    TargetDeviceId integer NOT NULL REFERENCES Devices (DeviceId),
+    ActionValue boolean NOT NULL
+);
+
+CREATE INDEX controllers_room_idx ON Controllers (RoomId);
+CREATE INDEX sensor_readings_history_idx ON SensorReadings (SensorId, RecordedAt DESC, ReadingId DESC);
+CREATE INDEX device_logs_history_idx ON DeviceLogs (CreatedAt DESC, LogId DESC);
+CREATE INDEX access_logs_history_idx ON AccessLogs (CreatedAt DESC, LogId DESC);
+CREATE INDEX alerts_history_idx ON Alerts (CreatedAt DESC, AlertId DESC);
+CREATE INDEX alerts_controller_idx ON Alerts (ControllerId);
+CREATE UNIQUE INDEX alerts_one_active_per_controller_idx ON Alerts (ControllerId) WHERE IsActive;
+
+-- The backend connects through PostgreSQL. Data API roles have no policies.
+ALTER TABLE Roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE Users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE Rooms ENABLE ROW LEVEL SECURITY;
+ALTER TABLE Controllers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE Devices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE Sensors ENABLE ROW LEVEL SECURITY;
+ALTER TABLE DeviceStates ENABLE ROW LEVEL SECURITY;
+ALTER TABLE SensorReadings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE DeviceLogs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE AccessLogs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE Alerts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE AutomationRules ENABLE ROW LEVEL SECURITY;
+
+COMMIT;

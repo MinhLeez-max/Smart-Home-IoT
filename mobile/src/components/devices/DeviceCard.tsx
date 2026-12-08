@@ -9,7 +9,7 @@ import {
 
 import type { LucideIcon } from 'lucide-react-native';
 
-import { COLORS } from '@/constants/theme';
+import { COLORS, PANEL } from '@/constants/theme';
 
 interface DeviceCardProps {
     title: string;
@@ -36,6 +36,7 @@ export default function DeviceCard({
 }: DeviceCardProps) {
 
     const active = value === true;
+    const highlighted = online && active;
 
     const status = !online
         ? 'Ngoại tuyến'
@@ -53,16 +54,12 @@ export default function DeviceCard({
             <View style={[
                 styles.iconBox,
                 {
-                    backgroundColor: active
-                        ? '#DBEAFE'
-                        : '#F1F5F9',
+                    backgroundColor: highlighted ? COLORS.primaryLight : COLORS.subtle,
                 },
             ]}>
                 <Icon
                     size={26}
-                    color={active
-                        ? COLORS.primary
-                        : '#94A3B8'}
+                    color={highlighted ? COLORS.primaryDark : COLORS.textSecondary}
                 />
             </View>
 
@@ -93,6 +90,7 @@ export default function DeviceCard({
                 />
             ) : (
                 <Switch
+                    accessibilityLabel={title}
                     value={active}
                     disabled={
                         disabled
@@ -117,16 +115,13 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         padding: 16,
-        borderRadius: 18,
-        backgroundColor: COLORS.surface,
-        borderWidth: 1,
-        borderColor: COLORS.border,
+        ...PANEL,
         gap: 12,
     },
 
     iconBox: {
-        width: 50,
-        height: 50,
+        width: 44,
+        height: 44,
         borderRadius: 15,
         alignItems: 'center',
         justifyContent: 'center',

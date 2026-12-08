@@ -1,5 +1,6 @@
 
 import { create } from 'zustand';
+import { useSensorNotificationStore } from '@/stores/preferences.store';
 
 import { RoomCode } from '@/types/smarthome.types';
 
@@ -56,6 +57,8 @@ interface RealtimeStore {
     clearLatestAlert: () => void;
     reset: () => void;
 }
+
+const LIVE_TIMEOUT_MS = 15000;
 
 const createRoom = (
     room: RoomCode,
@@ -145,6 +148,8 @@ export const useRealtimeStore =
 
                 const newAlert =
                     kind === 'alert' &&
+                    (!message.sensorCode ||
+                        useSensorNotificationStore.getState().sensorFlags[`${message.room}/${message.sensorCode}`] === true) &&
                     message.data.active === true &&
                     (
                         current.alert?.active !== true ||
@@ -169,6 +174,7 @@ export const useRealtimeStore =
                             type: String(
                                 message.data.type ?? 'UNKNOWN'
                             ),
+                            title: typeof message.data.title === 'string' ? message.data.title : undefined,
                             message: String(
                                 message.data.message ??
                                 'Cảnh báo từ ESP32'
@@ -233,6 +239,7 @@ export const useRealtimeStore =
 
             const rooms = { ...state.rooms };
             let changed = false;
+            const now = Date.now();
 
             for (const key of Object.keys(rooms)) {
 
@@ -241,7 +248,7 @@ export const useRealtimeStore =
 
                 if (
                     room?.status === 'online' &&
-                    Date.now() - room.lastSeen > 15000
+                    now - room.lastSeen > LIVE_TIMEOUT_MS
                 ) {
                     rooms[code] = {
                         ...createRoom(
@@ -251,6 +258,19 @@ export const useRealtimeStore =
                         status: 'unknown',
                     };
 
+                    changed = true;
+                    continue;
+                }
+
+                if (!room) continue;
+                const expiredTelemetry = room.telemetry !== null && now - room.telemetryAt > LIVE_TIMEOUT_MS;
+                const expiredState = room.state !== null && now - room.stateAt > LIVE_TIMEOUT_MS;
+                if (expiredTelemetry || expiredState) {
+                    rooms[code] = {
+                        ...room,
+                        telemetry: expiredTelemetry ? null : room.telemetry,
+                        state: expiredState ? null : room.state,
+                    };
                     changed = true;
                 }
             }

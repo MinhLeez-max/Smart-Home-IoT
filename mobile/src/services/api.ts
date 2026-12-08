@@ -1,5 +1,5 @@
 
-import axios from 'axios';
+import { create } from 'axios';
 
 import { CONFIG } from '@/constants/config';
 
@@ -26,7 +26,7 @@ export function setUnauthorizedHandler(
 
 // ================= AXIOS INSTANCE =================
 
-const api = axios.create({
+const api = create({
 
     baseURL: CONFIG.API_URL,
 
@@ -90,7 +90,7 @@ api.interceptors.response.use(
 
                 await storage.removeToken();
 
-            } catch (storageError) {
+            } catch {
 
                 console.warn(
                     'Cannot remove expired token'

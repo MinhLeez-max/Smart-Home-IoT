@@ -72,7 +72,7 @@ export default function SafetyBanner({
     const Icon = config.icon;
 
     return (
-        <View style={[
+        <View accessibilityRole={status === 'danger' ? 'alert' : undefined} style={[
             styles.container,
             {
                 backgroundColor: config.background,
@@ -81,7 +81,7 @@ export default function SafetyBanner({
         ]}>
 
             <Icon
-                size={30}
+                size={22}
                 color={config.color}
             />
 
@@ -110,10 +110,10 @@ export default function SafetyBanner({
 const styles = StyleSheet.create({
     container: {
         flexDirection: 'row',
-        alignItems: 'center',
+        alignItems: 'flex-start',
         borderWidth: 1,
         borderRadius: 18,
-        padding: 16,
+        padding: 13,
         gap: 12,
     },
 

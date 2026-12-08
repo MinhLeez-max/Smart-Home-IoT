@@ -57,6 +57,8 @@ export default function ModeSelector({
 
                     return (
                         <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active, disabled: !online || pending || disabled || active }}
                             key={item.value}
                             disabled={
                                 !online
@@ -117,7 +119,10 @@ const styles = StyleSheet.create({
 
     row: {
         flexDirection: 'row',
-        gap: 12,
+        gap: 5,
+        padding: 4,
+        borderRadius: 16,
+        backgroundColor: COLORS.subtle,
     },
 
     button: {
@@ -125,12 +130,12 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         justifyContent: 'center',
         alignItems: 'center',
-        paddingVertical: 14,
+        paddingVertical: 12,
         gap: 8,
         borderRadius: 14,
-        backgroundColor: COLORS.surface,
+        backgroundColor: COLORS.subtle,
         borderWidth: 1,
-        borderColor: COLORS.border,
+        borderColor: COLORS.subtle,
     },
 
     active: {

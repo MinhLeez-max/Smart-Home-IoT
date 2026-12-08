@@ -21,17 +21,17 @@ import { router } from 'expo-router';
 import {
     ArrowLeft,
     User,
-    UserPlus,
     Mail,
     Phone,
     Lock,
 } from 'lucide-react-native';
 
+import AuthCover from '@/components/ui/AuthCover';
 import AppInput from '@/components/ui/AppInput';
 import AppButton from '@/components/ui/AppButton';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 
-import { COLORS } from '@/constants/theme';
+import { COLORS, PANEL, SCREEN_CONTENT } from '@/constants/theme';
 
 import { useAuthStore } from '@/stores/auth.store';
 
@@ -143,6 +143,11 @@ export default function RegisterScreen() {
                 confirmPassword: '',
             }));
 
+            if (Platform.OS === 'web') {
+                goToLogin();
+                return;
+            }
+
             Alert.alert(
                 'Đăng ký thành công',
                 'Bạn có thể đăng nhập bằng tài khoản vừa tạo.',
@@ -200,25 +205,8 @@ export default function RegisterScreen() {
                         </Text>
                     </TouchableOpacity>
 
-                    <View style={styles.header}>
-
-                        <View style={styles.logo}>
-                            <UserPlus
-                                size={36}
-                                color={COLORS.primary}
-                            />
-                        </View>
-
-                        <Text style={styles.title}>
-                            Tạo tài khoản
-                        </Text>
-
-                        <Text style={styles.description}>
-                            Bắt đầu trải nghiệm nhà thông minh.
-                        </Text>
-
-                    </View>
-
+                    <AuthCover registration />
+                    <View style={styles.form}>
                     <ErrorMessage message={error} />
 
                     <AppInput
@@ -315,6 +303,7 @@ export default function RegisterScreen() {
 
                     </View>
 
+                    </View>
                 </ScrollView>
             </KeyboardAvoidingView>
 
@@ -323,68 +312,11 @@ export default function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: COLORS.background,
-    },
-
-    content: {
-        paddingHorizontal: 24,
-        paddingTop: 16,
-        paddingBottom: 32,
-        gap: 16,
-    },
-
-    backButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        alignSelf: 'flex-start',
-        gap: 8,
-    },
-
-    header: {
-        alignItems: 'center',
-        marginBottom: 8,
-        gap: 10,
-    },
-
-    logo: {
-        width: 76,
-        height: 76,
-        borderRadius: 22,
-        backgroundColor: COLORS.primaryLight,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-
-    title: {
-        fontSize: 28,
-        fontWeight: '800',
-        color: COLORS.text,
-    },
-
-    description: {
-        fontSize: 14,
-        textAlign: 'center',
-        color: COLORS.textSecondary,
-    },
-
-    loginRow: {
-        flexDirection: 'row',
-        justifyContent: 'center',
-        alignItems: 'center',
-        gap: 6,
-        marginTop: 4,
-    },
-
-    secondary: {
-        fontSize: 14,
-        color: COLORS.textSecondary,
-    },
-
-    link: {
-        fontSize: 14,
-        fontWeight: '700',
-        color: COLORS.primary,
-    },
+    container: { flex: 1, backgroundColor: COLORS.background },
+    content: { ...SCREEN_CONTENT, maxWidth: 480 },
+    backButton: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 43, paddingRight: 12 },
+    form: { ...PANEL, padding: 18, gap: 14 },
+    loginRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 40 },
+    secondary: { color: COLORS.textSecondary, fontSize: 13 },
+    link: { color: COLORS.primaryDark, fontWeight: '800', fontSize: 14 },
 });

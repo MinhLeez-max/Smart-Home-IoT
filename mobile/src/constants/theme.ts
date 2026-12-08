@@ -1,17 +1,20 @@
 
 export const COLORS = {
-    primary: '#2563EB',
-    primaryDark: '#1D4ED8',
-    primaryLight: '#DBEAFE',
+    primary: '#106F5B',
+    primaryDark: '#105744',
+    primaryLight: '#E0F0E8',
 
-    background: '#F8FAFC',
+    background: '#F3F6F3',
+    subtle: '#E9F0EB',
+    deep: '#102C27',
+    deepMuted: '#BBD1C5',
     surface: '#FFFFFF',
 
-    text: '#0F172A',
-    textSecondary: '#64748B',
-    textLight: '#94A3B8',
+    text: '#132C28',
+    textSecondary: '#516760',
+    textLight: '#71837B',
 
-    border: '#E2E8F0',
+    border: '#DCE6E0',
 
     success: '#16A34A',
     successLight: '#DCFCE7',
@@ -57,3 +60,20 @@ export const FONT_SIZE = {
     xxl: 24,
     title: 32,
 };
+
+export const SCREEN_CONTENT = {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: 28,
+    gap: 16,
+} as const;
+
+export const PANEL = {
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.border,
+    borderWidth: 1,
+    borderRadius: 18,
+} as const;

@@ -24,14 +24,15 @@ import GardenPreview from '@/components/devices/GardenPreview';
 
 import ErrorMessage from '@/components/ui/ErrorMessage';
 
-import { useRoomControl } from '@/hooks/useRoomControl';
+import RoomRules from './RoomRules';
+import type { useRoomControl } from '@/hooks/useRoomControl';
 
 interface GardenProps {
-    roomId: number;
+    control: ReturnType<typeof useRoomControl>;
 }
 
 export default function Garden({
-    roomId,
+    control,
 }: GardenProps) {
 
     const {
@@ -45,7 +46,7 @@ export default function Garden({
         changeMode,
         telemetry,
     liveAlert,
-    } = useRoomControl(roomId);
+    } = control;
 
     if (loading && !room) {
         return (
@@ -427,11 +428,7 @@ const dryAlert =
 
             {/* Quy tắc tự động */}
 
-            <View style={styles.ruleBox}>
-
-                <Text style={styles.ruleTitle}>
-                    Quy tắc tưới cây tự động
-                </Text>
+            <RoomRules title="Quy tắc tưới cây tự động">
 
                 <Text style={styles.ruleText}>
                     • Dưới 15%: cảnh báo đất quá khô.
@@ -463,7 +460,7 @@ const dryAlert =
                     hoặc đèn sẽ chuyển sang MANUAL.
                 </Text>
 
-            </View>
+            </RoomRules>
 
             <View style={styles.noteBox}>
 
@@ -473,7 +470,7 @@ const dryAlert =
                 />
 
                 <Text style={styles.noteText}>
-                    Dữ liệu cảm biến được lấy từ SQL Server.
+                    Khi mất kết nối, màn hình hiển thị số đo gần nhất.
                     Trạng thái thực tế có thể thay đổi
                     trước khi dữ liệu được cập nhật.
                 </Text>
@@ -552,19 +549,6 @@ const styles = StyleSheet.create({
     description: {
         fontSize: 13,
         fontWeight: '600',
-    },
-
-    ruleBox: {
-        backgroundColor: '#F0FDF4',
-        borderRadius: 18,
-        padding: 18,
-        gap: 10,
-    },
-
-    ruleTitle: {
-        fontSize: 15,
-        fontWeight: '700',
-        color: '#15803D',
     },
 
     ruleText: {

@@ -1,388 +1,104 @@
-
-import {
-    View,
-    Text,
-    StyleSheet,
-    ScrollView,
-    TouchableOpacity,
-    ActivityIndicator,
-    RefreshControl,
-} from 'react-native';
-
-import {
-    SafeAreaView,
-} from 'react-native-safe-area-context';
-
-import {
-    router,
-    useLocalSearchParams,
-} from 'expo-router';
-
-import {
-    ArrowLeft,
-    House,
-    Activity,
-    Power,
-} from 'lucide-react-native';
-
-import { COLORS } from '@/constants/theme';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { router, useLocalSearchParams } from 'expo-router';
+import { Activity, ArrowLeft, Cpu, House, Power } from 'lucide-react-native';
+import { COLORS, PANEL, SCREEN_CONTENT } from '@/constants/theme';
 import { ROOM_CONFIG } from '@/constants/rooms';
-
 import { useRoomControl } from '@/hooks/useRoomControl';
-
 import LivingRoom from '@/components/rooms/LivingRoom';
 import Bedroom from '@/components/rooms/Bedroom';
 import Kitchen from '@/components/rooms/Kitchen';
 import Security from '@/components/rooms/Security';
 import Garden from '@/components/rooms/Garden';
 import ErrorMessage from '@/components/ui/ErrorMessage';
+import AppButton from '@/components/ui/AppButton';
+import EmptyState from '@/components/ui/EmptyState';
+
+const ROOM_VIEWS = {
+    livingroom: LivingRoom, bedroom: Bedroom, kitchen: Kitchen, security: Security, garden: Garden,
+};
 
 export default function RoomDetailScreen() {
-
-    const { id } =
-        useLocalSearchParams<{ id: string }>();
-
+    const { id } = useLocalSearchParams<{ id: string }>();
     const roomId = Number(id);
+    return <RoomDetailContent key={roomId} roomId={roomId} />;
+}
 
-    const {
-        room,
-        loading,
-        refreshing,
-        error,
-        refresh,
-    } = useRoomControl(roomId);
-
-    const config = room
-        ? ROOM_CONFIG[room.RoomCode]
-        : undefined;
-
+function RoomDetailContent({ roomId }: { roomId: number }) {
+    const control = useRoomControl(roomId);
+    const { room, loading, refreshing, error, refresh } = control;
+    const config = room ? ROOM_CONFIG[room.RoomCode] : undefined;
     const Icon = config?.icon ?? House;
-
-    const online = room?.controllers.some(
-        controller => controller.IsOnline
-    ) ?? false;
+    const RoomView = room ? ROOM_VIEWS[room.RoomCode] : undefined;
+    const connected = room?.controllers.filter(controller => controller.IsOnline).length ?? 0;
 
     return (
-        <SafeAreaView
-            style={styles.container}
-            edges={['top', 'left', 'right']}
-        >
-
-            <ScrollView
-                contentContainerStyle={styles.content}
-                showsVerticalScrollIndicator={false}
-                refreshControl={
-                    <RefreshControl
-                        refreshing={refreshing}
-                        onRefresh={refresh}
-                    />
-                }
-            >
-
-                <View style={styles.header}>
-
-                    <TouchableOpacity
-                        onPress={() => {
-                            if (router.canGoBack()) {
-                                router.back();
-                            } else {
-                                router.replace('/(tabs)/rooms');
-                            }
-                        }}
-                    >
-                        <ArrowLeft
-                            size={25}
-                            color={COLORS.primary}
-                        />
-                    </TouchableOpacity>
-
-                    <Text style={styles.headerTitle}>
-                        {room?.RoomName ?? 'Chi tiết phòng'}
-                    </Text>
-
-                    <Text style={{
-                        fontSize: 12,
-                        fontWeight: '600',
-                        color: online
-                            ? COLORS.success
-                            : COLORS.danger,
+        <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+            <ScrollView contentContainerStyle={SCREEN_CONTENT}
+                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={COLORS.primary} />}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Quay lại danh sách phòng"
+                    style={styles.back} onPress={() => {
+                        if (router.canGoBack()) router.back();
+                        else router.replace('/(tabs)/rooms');
                     }}>
-                        {room
-                            ? online
-                                ? '● Online'
-                                : '● Offline'
-                            : ''}
-                    </Text>
-
-                </View>
-
-                <ErrorMessage message={error} />
-
-                {loading && !room ? (
-
-                    <ActivityIndicator
-                        size="large"
-                        color={COLORS.primary}
-                    />
-
-                ) : room && (
-
-                    <>
-
-                        <View style={[
-                            styles.banner,
-                            {
-                                backgroundColor:
-                                    config?.color
-                                    ?? COLORS.primary,
-                            },
-                        ]}>
-
-                            <Icon
-                                size={40}
-                                color="#FFFFFF"
-                            />
-
-                            <Text style={styles.bannerTitle}>
-                                {room.RoomName}
-                            </Text>
-
-                            <Text style={styles.bannerText}>
-                                {config?.description}
-                            </Text>
-
-                            <Text style={styles.bannerText}>
-                                {room.controllers
-                                    .map(item =>
-                                        item.ControllerCode
-                                    )
-                                    .join(', ')}
-                            </Text>
-
+                    <ArrowLeft size={19} color={COLORS.primaryDark} />
+                    <Text style={styles.backLabel}>Các phòng</Text>
+                </Pressable>
+                {loading && !room && <ActivityIndicator color={COLORS.primary} />}
+                {!room && !loading && <>
+                    <ErrorMessage message={error} />
+                    <EmptyState title="Chưa tải được phòng" icon={House} />
+                    <AppButton title="Thử lại" variant="outline" onPress={refresh} />
+                </>}
+                {room && <>
+                    <View style={styles.hero}>
+                        <View style={styles.heroRow}>
+                            <View style={[styles.heroIcon, { backgroundColor: config?.background ?? COLORS.primaryLight }]}>
+                                <Icon size={27} color={config?.color ?? COLORS.primary} />
+                            </View>
+                            <View style={styles.heroCopy}>
+                                <Text accessibilityRole="header" style={styles.title}>{room.RoomName}</Text>
+                                <Text style={styles.heroSubtitle}>{room.devices.length} thiết bị · {room.sensors.length} cảm biến</Text>
+                            </View>
                         </View>
-
-                        {room.RoomCode === 'livingroom' ? (
-
-    <LivingRoom
-        key={roomId}
-        roomId={roomId}
-    />
-
-) : room.RoomCode === 'bedroom' ? (
-
-    <Bedroom
-        key={roomId}
-        roomId={roomId}
-    />
-
-) : room.RoomCode === 'kitchen' ? (
-
-    <Kitchen
-        key={roomId}
-        roomId={roomId}
-    />
-
-) : room.RoomCode === 'security' ? (
-
-    <Security
-        key={roomId}
-        roomId={roomId}
-    />
-
-) : room.RoomCode === 'garden' ? (
-
-    <Garden
-        key={roomId}
-        roomId={roomId}
-    />
-
-) : (
-
-                            <>
-
-                                <Text style={styles.heading}>
-                                    Cảm biến
-                                </Text>
-
-                                {room.sensors.map(sensor => (
-
-                                    <View
-                                        key={sensor.SensorId}
-                                        style={styles.card}
-                                    >
-
-                                        <Activity
-                                            size={23}
-                                            color={COLORS.primary}
-                                        />
-
-                                        <View style={styles.info}>
-
-                                            <Text style={styles.name}>
-                                                {sensor.SensorName}
-                                            </Text>
-
-                                            <Text style={styles.secondary}>
-                                                {sensor.IsOnline
-                                                    ? 'Dữ liệu đã lưu gần nhất'
-                                                    : 'Ngoại tuyến'}
-                                            </Text>
-
-                                        </View>
-
-                                        <Text style={styles.value}>
-                                            {sensor.SensorValue == null
-                                                ? '--'
-                                                : `${Number(sensor.SensorValue.toFixed(1))} ${sensor.Unit ?? ''}`}
-                                        </Text>
-
-                                    </View>
-
-                                ))}
-
-                                <Text style={styles.heading}>
-                                    Thiết bị
-                                </Text>
-
-                                {room.devices.map(device => {
-
-                                    const state = device.StateValue;
-
-                                    const label = !device.IsOnline
-                                        ? 'Ngoại tuyến'
-                                        : state === null
-                                        ? 'Chưa xác định'
-                                        : device.DeviceCode === 'lock'
-                                        ? state ? 'Đã khóa' : 'Đã mở khóa'
-                                        : device.DeviceCode === 'curtain'
-                                        ? state ? 'Mở' : 'Đóng'
-                                        : state ? 'Bật' : 'Tắt';
-
-                                    return (
-                                        <View
-                                            key={device.DeviceId}
-                                            style={styles.card}
-                                        >
-
-                                            <Power
-                                                size={23}
-                                                color={COLORS.primary}
-                                            />
-
-                                            <View style={styles.info}>
-
-                                                <Text style={styles.name}>
-                                                    {device.DeviceName}
-                                                </Text>
-
-                                                <Text style={styles.secondary}>
-                                                    {device.IsControllable
-                                                        ? 'Có thể điều khiển'
-                                                        : 'Chỉ giám sát'}
-                                                </Text>
-
-                                            </View>
-
-                                            <Text style={styles.secondary}>
-                                                {label}
-                                            </Text>
-
-                                        </View>
-                                    );
-                                })}
-
-                            </>
-
-                        )}
-
-                    </>
-
-                )}
-
+                        <View style={styles.heroFooter}>
+                            <Cpu size={16} color={COLORS.deepMuted} />
+                            <Text style={styles.heroSubtitle}>{room.controllers.length
+                                ? `${connected}/${room.controllers.length} bộ điều khiển trực tuyến` : 'Chưa có bộ điều khiển'}</Text>
+                        </View>
+                    </View>
+                    {RoomView ? <RoomView key={roomId} control={control} /> : <>
+                        <ErrorMessage message={error} />
+                        {room.sensors.map(sensor => <View key={sensor.SensorId} style={styles.fallback}>
+                            <Activity size={20} color={COLORS.primary} />
+                            <Text style={styles.fallbackName}>{sensor.SensorName}</Text>
+                            <Text style={styles.fallbackValue}>{sensor.SensorValue === null ? '—' : `${sensor.SensorValue} ${sensor.Unit ?? ''}`}</Text>
+                        </View>)}
+                        {room.devices.map(device => <View key={device.DeviceId} style={styles.fallback}>
+                            <Power size={20} color={COLORS.primary} />
+                            <Text style={styles.fallbackName}>{device.DeviceName}</Text>
+                            <Text style={styles.fallbackValue}>{!device.IsOnline ? 'Ngoại tuyến'
+                                : device.StateValue === null ? 'Chưa xác định' : device.StateValue ? 'Đang bật' : 'Đang tắt'}</Text>
+                        </View>)}
+                    </>}
+                </>}
             </ScrollView>
-
         </SafeAreaView>
     );
 }
 
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: COLORS.background,
-    },
-
-    content: {
-        padding: 20,
-        paddingBottom: 30,
-        gap: 16,
-    },
-
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-    },
-
-    headerTitle: {
-        flex: 1,
-        fontSize: 19,
-        fontWeight: '700',
-        color: COLORS.text,
-    },
-
-    banner: {
-        padding: 24,
-        borderRadius: 24,
-        gap: 12,
-    },
-
-    bannerTitle: {
-        fontSize: 26,
-        fontWeight: '800',
-        color: '#FFFFFF',
-    },
-
-    bannerText: {
-        fontSize: 13,
-        color: '#FFFFFF',
-    },
-
-    heading: {
-        fontSize: 19,
-        fontWeight: '700',
-        color: COLORS.text,
-    },
-
-    card: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        padding: 16,
-        borderRadius: 16,
-        backgroundColor: COLORS.surface,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-        gap: 12,
-    },
-
-    info: {
-        flex: 1,
-        gap: 5,
-    },
-
-    name: {
-        fontSize: 14,
-        fontWeight: '600',
-        color: COLORS.text,
-    },
-
-    secondary: {
-        fontSize: 12,
-        color: COLORS.textSecondary,
-    },
-
-    value: {
-        fontSize: 17,
-        fontWeight: '700',
-        color: COLORS.text,
-    },
+    screen: { flex: 1, backgroundColor: COLORS.background },
+    back: { alignSelf: 'flex-start', minHeight: 43, flexDirection: 'row', alignItems: 'center', paddingRight: 14, gap: 7 },
+    backLabel: { color: COLORS.primaryDark, fontSize: 14, fontWeight: '700' },
+    hero: { backgroundColor: COLORS.deep, borderRadius: 22, padding: 17, gap: 14 },
+    heroRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    heroIcon: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+    heroCopy: { flex: 1, gap: 4 },
+    title: { color: COLORS.white, fontSize: 25, fontWeight: '800', letterSpacing: -0.6 },
+    heroSubtitle: { color: COLORS.deepMuted, fontSize: 12, fontWeight: '600' },
+    heroFooter: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, borderTopColor: '#34564A', paddingTop: 12 },
+    fallback: { ...PANEL, padding: 13, flexDirection: 'row', alignItems: 'center', gap: 10 },
+    fallbackName: { flex: 1, color: COLORS.text, fontSize: 14, fontWeight: '700' },
+    fallbackValue: { color: COLORS.textSecondary, fontSize: 13 },
 });

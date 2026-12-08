@@ -1,166 +1,49 @@
-
-import {
-    View,
-    Text,
-    TouchableOpacity,
-    StyleSheet,
-} from 'react-native';
-
-import {
-    ChevronRight,
-    House,
-} from 'lucide-react-native';
-
-import { COLORS } from '@/constants/theme';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ChevronRight, House } from 'lucide-react-native';
+import { COLORS, PANEL } from '@/constants/theme';
 import { ROOM_CONFIG } from '@/constants/rooms';
+import type { Room } from '@/types/smarthome.types';
 
-import type {
-    Room,
-} from '@/types/smarthome.types';
-
-interface RoomCardProps {
+export default function RoomCard({ room, onPress, compact = false }: {
     room: Room;
     onPress: () => void;
-}
-
-export default function RoomCard({
-    room,
-    onPress,
-}: RoomCardProps) {
-
-    const config = ROOM_CONFIG[room.RoomCode] ?? {
-        icon: House,
-        color: COLORS.primary,
-        background: '#DBEAFE',
-        description: '',
-    };
-
-    const Icon = config.icon;
-
+    compact?: boolean;
+}) {
+    const config = ROOM_CONFIG[room.RoomCode];
+    const Icon = config?.icon ?? House;
     const online = room.OnlineControllers > 0;
-
-    const statusColor = online
-        ? COLORS.success
-        : COLORS.danger;
+    const status = room.TotalControllers === 0 ? 'Chưa có mạch'
+        : online ? 'Trực tuyến' : 'Ngoại tuyến';
+    const statusColor = online ? COLORS.primaryDark : COLORS.textSecondary;
 
     return (
-        <TouchableOpacity
-            style={styles.card}
-            activeOpacity={0.8}
-            onPress={onPress}
-            accessibilityRole="button"
-        >
-
-            <View style={styles.header}>
-
-                <View
-                    style={[
-                        styles.iconContainer,
-                        {
-                            backgroundColor:
-                                config.background,
-                        },
-                    ]}
-                >
-                    <Icon
-                        size={25}
-                        color={config.color}
-                    />
-                </View>
-
-                <ChevronRight
-                    size={18}
-                    color={COLORS.textSecondary}
-                />
-
+        <Pressable accessibilityRole="button" accessibilityLabel={room.RoomName} accessibilityHint={status}
+            onPress={onPress} style={({ pressed }) => [styles.card, compact && styles.compact, pressed && styles.pressed]}>
+            <View style={[styles.icon, { backgroundColor: config?.background ?? COLORS.primaryLight }]}>
+                <Icon size={compact ? 21 : 24} color={config?.color ?? COLORS.primary} strokeWidth={1.9} />
             </View>
-
-            <Text style={styles.name}>
-                {room.RoomName}
-            </Text>
-
-            <Text style={styles.description}>
-                {room.TotalDevices} thiết bị
-                {' · '}
-                {room.TotalSensors} cảm biến
-            </Text>
-
-            <View style={styles.status}>
-
-                <View
-                    style={[
-                        styles.dot,
-                        { backgroundColor: statusColor },
-                    ]}
-                />
-
-                <Text
-                    style={[
-                        styles.statusText,
-                        { color: statusColor },
-                    ]}
-                >
-                    {online ? 'Online' : 'Offline'}
-                </Text>
-
+            <View style={styles.info}>
+                <Text style={styles.title}>{room.RoomName}</Text>
+                <Text style={styles.description}>{room.TotalDevices} thiết bị · {room.TotalSensors} cảm biến</Text>
             </View>
-
-        </TouchableOpacity>
+            <View style={[styles.status, { backgroundColor: online ? COLORS.primaryLight : COLORS.subtle }]}>
+                <View style={[styles.dot, { backgroundColor: statusColor }]} />
+                <Text style={[styles.statusLabel, { color: statusColor }]}>{status}</Text>
+            </View>
+            <ChevronRight size={16} color={COLORS.textLight} />
+        </Pressable>
     );
 }
 
 const styles = StyleSheet.create({
-    card: {
-        flex: 1,
-        minWidth: 0,
-        backgroundColor: COLORS.surface,
-        borderRadius: 18,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-        padding: 14,
-        gap: 10,
-    },
-
-    header: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-    },
-
-    iconContainer: {
-        width: 48,
-        height: 48,
-        borderRadius: 14,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-
-    name: {
-        fontSize: 15,
-        fontWeight: '700',
-        color: COLORS.text,
-    },
-
-    description: {
-        fontSize: 12,
-        lineHeight: 18,
-        color: COLORS.textSecondary,
-    },
-
-    status: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-    },
-
-    dot: {
-        width: 8,
-        height: 8,
-        borderRadius: 4,
-    },
-
-    statusText: {
-        fontSize: 12,
-        fontWeight: '600',
-    },
+    card: { ...PANEL, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 77 },
+    compact: { minHeight: 68, paddingVertical: 10 },
+    pressed: { backgroundColor: COLORS.subtle },
+    icon: { width: 43, height: 43, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+    info: { flex: 1, minWidth: 0, gap: 4 },
+    title: { fontSize: 15, fontWeight: '800', color: COLORS.text },
+    description: { fontSize: 11, color: COLORS.textSecondary },
+    status: { paddingHorizontal: 7, paddingVertical: 5, borderRadius: 999, gap: 4, flexDirection: 'row', alignItems: 'center' },
+    statusLabel: { fontSize: 10, fontWeight: '700' },
+    dot: { height: 5, width: 5, borderRadius: 3 },
 });

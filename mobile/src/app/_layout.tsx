@@ -10,14 +10,7 @@ import {
 
 import { Stack } from 'expo-router';
 
-import { SafeAreaView } from
-    'react-native-safe-area-context';
-
-import RealtimeAlert from
-    '@/components/realtime/RealtimeAlert';
-
-import { useRealtimeStore } from
-    '@/stores/realtime.store';
+import RealtimeProvider from '@/components/realtime/RealtimeProvider';
 
 import { StatusBar } from 'expo-status-bar';
 
@@ -75,7 +68,7 @@ export default function RootLayout() {
     }
 
     return (
-        <>
+        <RealtimeProvider>
             <StatusBar style="dark" />
 
             <Stack
@@ -101,7 +94,7 @@ export default function RootLayout() {
                 </Stack.Protected>
 
             </Stack>
-        </>
+        </RealtimeProvider>
     );
 }
 

@@ -24,14 +24,15 @@ import CurtainPreview from '@/components/devices/CurtainPreview';
 
 import ErrorMessage from '@/components/ui/ErrorMessage';
 
-import { useRoomControl } from '@/hooks/useRoomControl';
+import RoomRules from './RoomRules';
+import type { useRoomControl } from '@/hooks/useRoomControl';
 
 interface BedroomProps {
-    roomId: number;
+    control: ReturnType<typeof useRoomControl>;
 }
 
 export default function Bedroom({
-    roomId,
+    control,
 }: BedroomProps) {
 
     const {
@@ -43,7 +44,7 @@ export default function Bedroom({
         busy,
         controlDevice,
         changeMode,
-    } = useRoomControl(roomId);
+    } = control;
 
     if (loading && !room) {
         return (
@@ -280,11 +281,7 @@ export default function Bedroom({
 
             {/* Quy tắc tự động */}
 
-            <View style={styles.ruleBox}>
-
-                <Text style={styles.ruleTitle}>
-                    Quy tắc tự động
-                </Text>
+            <RoomRules title="Quy tắc tự động">
 
                 <Text style={styles.ruleText}>
                     • Ánh sáng dưới 100 lux:
@@ -301,7 +298,7 @@ export default function Bedroom({
                     sẽ chuyển sang MANUAL.
                 </Text>
 
-            </View>
+            </RoomRules>
 
             <Text style={styles.footer}>
                 Cảm biến hiển thị dữ liệu đã lưu gần nhất.
@@ -388,19 +385,6 @@ const styles = StyleSheet.create({
         fontSize: 12,
         lineHeight: 18,
         color: '#B91C1C',
-    },
-
-    ruleBox: {
-        backgroundColor: '#F3E8FF',
-        borderRadius: 18,
-        padding: 18,
-        gap: 10,
-    },
-
-    ruleTitle: {
-        fontSize: 15,
-        fontWeight: '700',
-        color: '#7E22CE',
     },
 
     ruleText: {

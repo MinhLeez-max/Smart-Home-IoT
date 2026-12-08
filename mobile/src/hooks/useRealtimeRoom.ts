@@ -34,7 +34,7 @@ export function useRealtimeRoom(
 
     const online =
         realtimeAvailable &&
-        live?.status === 'online';
+        Boolean(live?.status === 'online');
 
     const room = useMemo(() => {
 
@@ -42,7 +42,7 @@ export function useRealtimeRoom(
             return null;
         }
 
-        if (!realtimeAvailable) {
+        if (!realtimeAvailable || !live) {
             // Quay về dữ liệu REST API.
             return initialRoom;
         }
@@ -53,24 +53,11 @@ export function useRealtimeRoom(
         const deviceState =
             online ? live?.state : null;
 
-        const telemetryFresh =
-            live !== undefined &&
-            Date.now() - live.telemetryAt <= 15000;
-
-        const stateFresh =
-            live !== undefined &&
-            Date.now() - live.stateAt <= 15000;
-
         const controllers =
             initialRoom.controllers.map(controller => {
 
                 const mode =
-                    stateFresh &&
-                    deviceState?.mode !== undefined
-                        ? deviceState.mode
-                        : telemetryFresh
-                        ? telemetry?.mode
-                        : undefined;
+                    deviceState?.mode ?? telemetry?.mode;
 
                 return {
                     ...controller,
@@ -88,9 +75,7 @@ export function useRealtimeRoom(
         const sensors =
             initialRoom.sensors.map(sensor => {
 
-                const value = telemetryFresh
-                    ? telemetry?.[sensor.SensorCode]
-                    : undefined;
+                const value = telemetry?.[sensor.SensorCode];
 
                 const sensorValue =
                     typeof value === 'boolean'
@@ -108,9 +93,8 @@ export function useRealtimeRoom(
                     SensorValue: sensorValue,
 
                     RecordedAt:
-                        value !== undefined &&
-                        live &&
-                        telemetryFresh
+                        typeof value === 'boolean' ||
+                        (typeof value === 'number' && Number.isFinite(value))
                             ? new Date(
                                 live.telemetryAt
                             ).toISOString()
@@ -130,12 +114,9 @@ export function useRealtimeRoom(
                         : device.DeviceCode;
 
                 const value =
-                    stateFresh &&
                     typeof deviceState?.[key] === 'boolean'
                         ? deviceState[key]
-                        : telemetryFresh
-                        ? telemetry?.[key]
-                        : undefined;
+                        : telemetry?.[key];
 
                 return {
                     ...device,

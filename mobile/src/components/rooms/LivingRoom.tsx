@@ -22,14 +22,15 @@ import DeviceCard from '@/components/devices/DeviceCard';
 import ModeSelector from '@/components/devices/ModeSelector';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 
-import { useRoomControl } from '@/hooks/useRoomControl';
+import RoomRules from './RoomRules';
+import type { useRoomControl } from '@/hooks/useRoomControl';
 
 interface LivingRoomProps {
-    roomId: number;
+    control: ReturnType<typeof useRoomControl>;
 }
 
 export default function LivingRoom({
-    roomId,
+    control,
 }: LivingRoomProps) {
 
     const {
@@ -41,7 +42,7 @@ export default function LivingRoom({
         busy,
         controlDevice,
         changeMode,
-    } = useRoomControl(roomId);
+    } = control;
 
     if (loading && !room) {
         return (
@@ -250,11 +251,7 @@ export default function LivingRoom({
                 />
             )}
 
-            <View style={styles.ruleBox}>
-
-                <Text style={styles.ruleTitle}>
-                    Quy tắc tự động
-                </Text>
+            <RoomRules title="Quy tắc tự động">
 
                 <Text style={styles.ruleText}>
                     • Nhiệt độ từ 30°C: bật quạt.
@@ -277,7 +274,7 @@ export default function LivingRoom({
                     hệ thống sang MANUAL.
                 </Text>
 
-            </View>
+            </RoomRules>
 
             <Text style={styles.footer}>
                 Cảm biến hiển thị dữ liệu đã lưu gần nhất.
@@ -352,19 +349,6 @@ const styles = StyleSheet.create({
         color: '#B91C1C',
         fontSize: 12,
         lineHeight: 18,
-    },
-
-    ruleBox: {
-        padding: 18,
-        backgroundColor: '#EFF6FF',
-        borderRadius: 18,
-        gap: 9,
-    },
-
-    ruleTitle: {
-        fontSize: 15,
-        fontWeight: '700',
-        color: '#1D4ED8',
     },
 
     ruleText: {

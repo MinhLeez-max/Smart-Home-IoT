@@ -74,6 +74,7 @@ export default function AppInput({
 
                 <TextInput
                     {...props}
+                    accessibilityLabel={props.accessibilityLabel ?? label}
                     style={[styles.input, style]}
                     placeholderTextColor={
                         COLORS.textLight

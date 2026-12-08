@@ -11,6 +11,8 @@ import { useAuthStore } from '@/stores/auth.store';
 import { useRealtimeStore } from '@/stores/realtime.store';
 
 import { socketService } from '@/services/socket.service';
+import { initializeNotificationHandler, notificationService } from '@/services/notifications.service';
+import { useSensorNotificationStore } from '@/stores/preferences.store';
 
 export default function RealtimeProvider({
     children,
@@ -25,6 +27,10 @@ export default function RealtimeProvider({
     );
 
     useEffect(() => {
+        void initializeNotificationHandler().catch(() => console.warn('Cannot initialize push notifications'));
+    }, []);
+
+    useEffect(() => {
 
         if (!isAuthenticated || !token) {
 
@@ -32,6 +38,11 @@ export default function RealtimeProvider({
             return;
         }
 
+        let active = true;
+        useSensorNotificationStore.getState().setSensorFlags([]);
+        void notificationService.getSensors().then(sensors => {
+            if (active) useSensorNotificationStore.getState().setSensorFlags(sensors);
+        }).catch(() => console.warn('Cannot load sensor notification preferences'));
         socketService.connect(token);
 
         const timer = setInterval(() => {
@@ -62,6 +73,7 @@ export default function RealtimeProvider({
 
         return () => {
 
+            active = false;
             clearInterval(timer);
             subscription.remove();
             socketService.disconnect();

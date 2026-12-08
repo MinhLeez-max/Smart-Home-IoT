@@ -1,8 +1,9 @@
 
 import { create } from 'zustand';
-import axios from 'axios';
+import { isAxiosError } from 'axios';
 
 import { authService } from '@/services/auth.service';
+import { notificationService } from '@/services/notifications.service';
 
 import {
     setAccessToken,
@@ -109,7 +110,7 @@ export const useAuthStore = create<AuthState>(
                 setAccessToken(null);
 
                 if (
-                    axios.isAxiosError(error)
+                    isAxiosError(error)
                     && error.response?.status === 401
                 ) {
 
@@ -229,6 +230,15 @@ export const useAuthStore = create<AuthState>(
                 error: null,
             });
 
+            const userId = get().user?.UserId;
+            if (userId !== undefined) {
+                try {
+                    await notificationService.unregisterDevice(userId);
+                } catch {
+                    console.warn('Cannot unregister push notifications during logout');
+                }
+            }
+
             setAccessToken(null);
 
             try {
@@ -241,7 +251,7 @@ export const useAuthStore = create<AuthState>(
                     isAuthenticated: false,
                 });
 
-            } catch (error) {
+            } catch {
 
                 set({
                     user: null,

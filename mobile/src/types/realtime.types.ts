@@ -25,6 +25,7 @@ export interface MqttMessage {
     room: RoomCode;
     deviceId: string;
     data: RealtimePayload;
+    sensorCode?: string;
     retained: boolean;
     timestamp: string;
 }
@@ -57,6 +58,7 @@ export interface RealtimeAlert {
     room: RoomCode;
     deviceId: string;
     type: string;
+    title?: string;
     message: string;
     timestamp: string;
 }

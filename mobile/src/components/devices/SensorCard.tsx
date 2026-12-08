@@ -7,7 +7,7 @@ import {
 
 import type { LucideIcon } from 'lucide-react-native';
 
-import { COLORS } from '@/constants/theme';
+import { COLORS, PANEL } from '@/constants/theme';
 
 interface SensorCardProps {
     title: string;
@@ -42,7 +42,7 @@ export default function SensorCard({
             </Text>
 
             <Text style={styles.value}>
-                {value ?? '--'}
+                {typeof value === 'number' ? value.toLocaleString('vi-VN', { maximumFractionDigits: 2 }) : value ?? '?'}
 
                 {value !== null && (
                     <Text style={styles.unit}>
@@ -53,7 +53,7 @@ export default function SensorCard({
 
             {!online && (
                 <Text style={styles.offline}>
-                    Ngoại tuyến · Dữ liệu cũ
+                    {value === null ? 'Ngoại tuyến' : 'Số đo lần cuối'}
                 </Text>
             )}
 
@@ -65,17 +65,14 @@ const styles = StyleSheet.create({
     card: {
         flex: 1,
         minWidth: 0,
-        padding: 16,
-        borderRadius: 18,
-        backgroundColor: COLORS.surface,
-        borderWidth: 1,
-        borderColor: COLORS.border,
+        ...PANEL,
+        padding: 13,
         gap: 10,
     },
 
     iconBox: {
-        width: 46,
-        height: 46,
+        width: 39,
+        height: 39,
         borderRadius: 14,
         alignItems: 'center',
         justifyContent: 'center',
@@ -87,7 +84,8 @@ const styles = StyleSheet.create({
     },
 
     value: {
-        fontSize: 26,
+        fontSize: 25,
+        fontVariant: ['tabular-nums'],
         fontWeight: '800',
         color: COLORS.text,
     },

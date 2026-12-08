@@ -1,11 +1,28 @@
 
-import axios from 'axios';
+import { isAxiosError } from 'axios';
+
+const ROOM_CONTROL_MESSAGES: Record<string, string> = {
+    'MQTT broker is disconnected': 'Máy chủ đang mất kết nối với các phòng.',
+    'MQTT client is disconnected': 'Không thể kết nối với mạch điều khiển.',
+    'ESP32 is offline or unavailable': 'Mạch điều khiển của phòng đang ngoại tuyến.',
+    'ESP32 connection is stale': 'Phòng chưa gửi trạng thái mới. Hãy đợi thiết bị kết nối lại.',
+    'Failed to publish command': 'Chưa gửi được lệnh điều khiển. Vui lòng thử lại.',
+    'Cannot turn off fan during an alert or unknown safety state':
+        'Chưa thể tắt quạt thông gió khi nhà bếp đang có cảnh báo hoặc chưa xác nhận an toàn.',
+    'Security controller does not support AUTO/MANUAL': 'Khu vực cửa và an ninh không hỗ trợ chế độ tự động hoặc thủ công.',
+    'Unsupported device': 'Thiết bị này không hỗ trợ thao tác đã chọn.',
+    'Device cannot be controlled': 'Thiết bị này không hỗ trợ điều khiển từ xa.',
+    'Invalid device ID': 'Không nhận diện được thiết bị.',
+    'Invalid controller ID': 'Không nhận diện được mạch điều khiển của phòng.',
+    'Mode must be AUTO or MANUAL': 'Hãy chọn chế độ tự động hoặc thủ công.',
+    'Value must be true or false': 'Hãy chọn trạng thái bật hoặc tắt.',
+};
 
 export function getErrorMessage(
     error: unknown
 ): string {
 
-    if (axios.isAxiosError(error)) {
+    if (isAxiosError(error)) {
 
         if (
             error.code === 'ECONNABORTED'
@@ -21,6 +38,9 @@ export function getErrorMessage(
         const status = error.response.status;
 
         const message = error.response.data?.message;
+        if (typeof message === 'string' && Object.hasOwn(ROOM_CONTROL_MESSAGES, message)) {
+            return ROOM_CONTROL_MESSAGES[message];
+        }
 
         switch (status) {
 

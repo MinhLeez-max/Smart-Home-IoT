@@ -148,6 +148,7 @@ export interface Alert {
     RoomCode: RoomCode;
 
     AlertType: string;
+    AlertTitle?: string;
     Message: string;
     Severity: AlertSeverity;
 

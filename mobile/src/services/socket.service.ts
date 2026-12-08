@@ -51,7 +51,9 @@ export const socketService = {
         });
 
         client.on('socket:ready', data => {
-            console.log('[SOCKET] Ready:', data?.socketId);
+            if (typeof data?.mqttConnected === 'boolean') {
+                useRealtimeStore.getState().setMqttConnected(data.mqttConnected);
+            }
         });
 
         client.on('disconnect', reason => {

@@ -18,19 +18,17 @@ import {
 import { router } from 'expo-router';
 
 import {
-    House,
     Mail,
     Lock,
 } from 'lucide-react-native';
 
-import { LinearGradient } from 'expo-linear-gradient';
+import AuthCover from '@/components/ui/AuthCover';
 
 import AppInput from '@/components/ui/AppInput';
 import AppButton from '@/components/ui/AppButton';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 
-import { COLORS } from '@/constants/theme';
-import { CONFIG } from '@/constants/config';
+import { COLORS, PANEL, SCREEN_CONTENT } from '@/constants/theme';
 
 import { useAuthStore } from '@/stores/auth.store';
 
@@ -110,31 +108,7 @@ export default function LoginScreen() {
                     showsVerticalScrollIndicator={false}
                 >
 
-                    <View style={styles.header}>
-
-                        <LinearGradient
-                            colors={[
-                                COLORS.primary,
-                                COLORS.primaryDark,
-                            ]}
-                            style={styles.logo}
-                        >
-                            <House
-                                size={46}
-                                color={COLORS.white}
-                                strokeWidth={1.8}
-                            />
-                        </LinearGradient>
-
-                        <Text style={styles.appName}>
-                            Smart Home
-                        </Text>
-
-                        <Text style={styles.subtitle}>
-                            Ngôi nhà trong tầm tay
-                        </Text>
-
-                    </View>
+                    <AuthCover />
 
                     <View style={styles.form}>
 
@@ -217,9 +191,6 @@ export default function LoginScreen() {
 
                     </View>
 
-                    <Text style={styles.footer}>
-                        Smart Home v{CONFIG.APP_VERSION}
-                    </Text>
 
                 </ScrollView>
             </KeyboardAvoidingView>
@@ -229,84 +200,12 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: COLORS.background,
-    },
-
-    content: {
-        flexGrow: 1,
-        justifyContent: 'center',
-        paddingHorizontal: 24,
-        paddingVertical: 24,
-    },
-
-    header: {
-        alignItems: 'center',
-        marginBottom: 36,
-    },
-
-    logo: {
-        width: 92,
-        height: 92,
-        borderRadius: 26,
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginBottom: 18,
-    },
-
-    appName: {
-        fontSize: 32,
-        fontWeight: '800',
-        color: COLORS.text,
-    },
-
-    subtitle: {
-        fontSize: 14,
-        color: COLORS.textSecondary,
-        marginTop: 8,
-    },
-
-    form: {
-        gap: 18,
-    },
-
-    title: {
-        fontSize: 25,
-        fontWeight: '700',
-        color: COLORS.text,
-    },
-
-    description: {
-        fontSize: 14,
-        lineHeight: 22,
-        color: COLORS.textSecondary,
-        marginTop: -8,
-    },
-
-    registerRow: {
-        flexDirection: 'row',
-        justifyContent: 'center',
-        alignItems: 'center',
-        flexWrap: 'wrap',
-        gap: 6,
-    },
-
-    secondary: {
-        color: COLORS.textSecondary,
-        fontSize: 14,
-    },
-
-    link: {
-        color: COLORS.primary,
-        fontSize: 14,
-        fontWeight: '700',
-    },
-
-    footer: {
-        textAlign: 'center',
-        color: COLORS.textLight,
-        fontSize: 12,
-        marginTop: 40,
-    },
+    container: { flex: 1, backgroundColor: COLORS.background },
+    content: { ...SCREEN_CONTENT, maxWidth: 480, flexGrow: 1, justifyContent: 'center' },
+    form: { ...PANEL, padding: 18, gap: 15 },
+    title: { color: COLORS.text, fontSize: 25, fontWeight: '800', letterSpacing: -0.6 },
+    description: { color: COLORS.textSecondary, fontSize: 13, lineHeight: 19, marginTop: -7 },
+    registerRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 40 },
+    secondary: { color: COLORS.textSecondary, fontSize: 13 },
+    link: { color: COLORS.primaryDark, fontWeight: '800', fontSize: 14 },
 });

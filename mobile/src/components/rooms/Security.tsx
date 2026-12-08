@@ -1,9 +1,5 @@
 
-import {
-    useEffect,
-    useState,
-    useCallback,
-} from 'react';
+import { useCallback } from 'react';
 
 import {
     View,
@@ -22,6 +18,7 @@ import {
     Siren,
     History,
     RefreshCw,
+    Keyboard,
 } from 'lucide-react-native';
 
 import { COLORS } from '@/constants/theme';
@@ -32,18 +29,15 @@ import SafetyBanner from '@/components/devices/SafetyBanner';
 
 import ErrorMessage from '@/components/ui/ErrorMessage';
 
-import { useRoomControl } from '@/hooks/useRoomControl';
+import RoomRules from './RoomRules';
+import type { useRoomControl } from '@/hooks/useRoomControl';
 
 import { historyService } from '@/services/history.service';
 
-import { AccessLog } from '@/types/smarthome.types';
-
-import { getErrorMessage } from '@/utils/error';
-
-import { Keyboard } from 'lucide-react-native';
+import { useScreenQuery } from '@/hooks/useScreenQuery';
 
 interface SecurityProps {
-    roomId: number;
+    control: ReturnType<typeof useRoomControl>;
 }
 
 const EVENT_LABELS: Record<string, string> = {
@@ -62,7 +56,7 @@ const SOURCE_LABELS: Record<string, string> = {
 };
 
 export default function Security({
-    roomId,
+    control,
 }: SecurityProps) {
 
     const {
@@ -75,49 +69,15 @@ export default function Security({
         telemetry,
         liveState,
         liveAlert,
-    } = useRoomControl(roomId);
-
-    const [logs, setLogs] = useState<AccessLog[]>([]);
-
-    const [historyLoading, setHistoryLoading] =
-        useState(false);
-
-    const [historyError, setHistoryError] =
-        useState<string | null>(null);
-
-    // Lấy lịch sử ra vào
+    } = control;
 
     const loadHistory = useCallback(async () => {
-
-        setHistoryLoading(true);
-        setHistoryError(null);
-
-        try {
-
-            const response =
-                await historyService.getAccessHistory({
-                    range: '24h',
-                    page: 1,
-                    limit: 10,
-                });
-
-            setLogs(response.data);
-
-        } catch (err) {
-
-            setHistoryError(getErrorMessage(err));
-
-        } finally {
-
-            setHistoryLoading(false);
-
-        }
-
+        const response = await historyService.getAccessHistory({ range: '24h', page: 1, limit: 10 });
+        return response.data;
     }, []);
-
-    useEffect(() => {
-        void loadHistory();
-    }, [loadHistory]);
+    const { data: history, loading: historyLoading, error: historyError, reload: refreshHistory } =
+        useScreenQuery(loadHistory, 5000);
+    const logs = history ?? [];
 
     if (loading && !room) {
         return (
@@ -655,7 +615,7 @@ const failedAttempts =
                 <TouchableOpacity
                     disabled={historyLoading}
                     onPress={() => {
-                        void loadHistory();
+                        refreshHistory();
                     }}
                     style={styles.refreshButton}
                 >
@@ -769,11 +729,7 @@ const failedAttempts =
 
             {/* Quy tắc hoạt động */}
 
-            <View style={styles.ruleBox}>
-
-                <Text style={styles.ruleTitle}>
-                    Quy tắc an ninh
-                </Text>
+            <RoomRules title="Quy tắc an ninh">
 
                 <Text style={styles.ruleText}>
                     • Tự động khóa cửa sau 5 giây.
@@ -799,7 +755,7 @@ const failedAttempts =
                     trực tiếp từ ứng dụng.
                 </Text>
 
-            </View>
+            </RoomRules>
 
         </View>
     );
@@ -892,19 +848,6 @@ const styles = StyleSheet.create({
         padding: 24,
         alignItems: 'center',
         gap: 12,
-    },
-
-    ruleBox: {
-        backgroundColor: '#F0FDFA',
-        borderRadius: 18,
-        padding: 18,
-        gap: 10,
-    },
-
-    ruleTitle: {
-        fontSize: 15,
-        fontWeight: '700',
-        color: '#0F766E',
     },
 
     ruleText: {

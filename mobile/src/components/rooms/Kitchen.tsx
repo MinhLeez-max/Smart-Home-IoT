@@ -26,14 +26,15 @@ import SafetyBanner from '@/components/devices/SafetyBanner';
 
 import ErrorMessage from '@/components/ui/ErrorMessage';
 
-import { useRoomControl } from '@/hooks/useRoomControl';
+import RoomRules from './RoomRules';
+import type { useRoomControl } from '@/hooks/useRoomControl';
 
 interface KitchenProps {
-    roomId: number;
+    control: ReturnType<typeof useRoomControl>;
 }
 
 export default function Kitchen({
-    roomId,
+    control,
 }: KitchenProps) {
 
     const {
@@ -47,7 +48,7 @@ export default function Kitchen({
         changeMode,
         telemetry,
         liveAlert,
-    } = useRoomControl(roomId);
+    } = control;
 
     if (loading && !room) {
         return (
@@ -497,11 +498,7 @@ const gasDetected = gasValue === 1;
 
             {/* Quy tắc tự động */}
 
-            <View style={styles.ruleBox}>
-
-                <Text style={styles.ruleTitle}>
-                    Quy tắc hoạt động
-                </Text>
+            <RoomRules title="Quy tắc hoạt động">
 
                 <Text style={styles.ruleText}>
                     • Từ 35°C: bật quạt ở chế độ AUTO.
@@ -530,7 +527,7 @@ const gasDetected = gasValue === 1;
                     trực tiếp từ ứng dụng.
                 </Text>
 
-            </View>
+            </RoomRules>
 
             <View style={styles.noteBox}>
 
@@ -620,19 +617,6 @@ const styles = StyleSheet.create({
         fontSize: 12,
         lineHeight: 18,
         color: '#B45309',
-    },
-
-    ruleBox: {
-        backgroundColor: '#FFF7ED',
-        borderRadius: 18,
-        padding: 18,
-        gap: 10,
-    },
-
-    ruleTitle: {
-        fontSize: 15,
-        fontWeight: '700',
-        color: '#C2410C',
     },
 
     ruleText: {

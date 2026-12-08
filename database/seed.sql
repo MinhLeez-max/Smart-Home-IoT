@@ -1,9 +1,6 @@
+BEGIN;
 
-USE SmartHomeDB;
-GO
-
-SET XACT_ABORT ON;
-BEGIN TRANSACTION;
+SET LOCAL search_path TO public;
 
 -- =============================================
 -- 1. THEM PHAN QUYEN
@@ -19,27 +16,24 @@ VALUES ('ADMIN'), ('USER');
 INSERT INTO Rooms
     (RoomName, RoomCode, Icon, Description)
 VALUES
-    (N'Phòng khách', 'livingroom', 'sofa',
-     N'Giám sát nhiệt độ, độ ẩm, đèn và quạt'),
+    ('Phòng khách', 'livingroom', 'sofa',
+     'Giám sát nhiệt độ, độ ẩm, đèn và quạt'),
 
-    (N'Phòng ngủ', 'bedroom', 'bed-double',
-     N'Điều khiển đèn ngủ và rèm cửa'),
+    ('Phòng ngủ', 'bedroom', 'bed-double',
+     'Điều khiển đèn ngủ và rèm cửa'),
 
-    (N'Nhà bếp', 'kitchen', 'cooking-pot',
-     N'Giám sát khí gas và nhiệt độ'),
+    ('Nhà bếp', 'kitchen', 'cooking-pot',
+     'Giám sát khí gas và nhiệt độ'),
 
-    (N'Cửa và an ninh', 'security', 'shield-check',
-     N'Kiểm soát ra vào và cảnh báo an ninh'),
+    ('Cửa và an ninh', 'security', 'shield-check',
+     'Kiểm soát ra vào và cảnh báo an ninh'),
 
-    (N'Sân vườn', 'garden', 'sprout',
-     N'Tưới cây và chiếu sáng tự động');
+    ('Sân vườn', 'garden', 'sprout',
+     'Tưới cây và chiếu sáng tự động');
 
 -- =============================================
 -- 3. THEM 5 ESP32
 -- =============================================
-
-DECLARE @Prefix VARCHAR(100) =
-    'smarthome-student-261126';
 
 INSERT INTO Controllers
     (RoomId, ControllerCode, ControllerName, MqttTopic)
@@ -47,14 +41,14 @@ SELECT
     r.RoomId,
     v.ControllerCode,
     v.ControllerName,
-    CONCAT(@Prefix, '/', r.RoomCode)
+    'smarthome-student-261126/' || r.RoomCode
 FROM Rooms r
 JOIN (VALUES
-    ('livingroom', 'esp32-01', N'ESP32 Phòng khách'),
-    ('bedroom', 'esp32-02', N'ESP32 Phòng ngủ'),
-    ('kitchen', 'esp32-03', N'ESP32 Nhà bếp'),
-    ('security', 'esp32-04', N'ESP32 An ninh'),
-    ('garden', 'esp32-05', N'ESP32 Sân vườn')
+    ('livingroom', 'esp32-01', 'ESP32 Phòng khách'),
+    ('bedroom', 'esp32-02', 'ESP32 Phòng ngủ'),
+    ('kitchen', 'esp32-03', 'ESP32 Nhà bếp'),
+    ('security', 'esp32-04', 'ESP32 An ninh'),
+    ('garden', 'esp32-05', 'ESP32 Sân vườn')
 ) v(RoomCode, ControllerCode, ControllerName)
 ON r.RoomCode = v.RoomCode;
 
@@ -76,45 +70,45 @@ FROM Controllers c
 JOIN (VALUES
 
     -- Phong khach
-    ('esp32-01', N'Đèn phòng khách',
-     'light', 'LIGHT', 1, 'lightbulb'),
+    ('esp32-01', 'Đèn phòng khách',
+     'light', 'LIGHT', true, 'lightbulb'),
 
-    ('esp32-01', N'Quạt phòng khách',
-     'fan', 'FAN', 1, 'fan'),
+    ('esp32-01', 'Quạt phòng khách',
+     'fan', 'FAN', true, 'fan'),
 
     -- Phong ngu
-    ('esp32-02', N'Đèn phòng ngủ',
-     'light', 'LIGHT', 1, 'lightbulb'),
+    ('esp32-02', 'Đèn phòng ngủ',
+     'light', 'LIGHT', true, 'lightbulb'),
 
-    ('esp32-02', N'Rèm cửa',
-     'curtain', 'CURTAIN', 1, 'blinds'),
+    ('esp32-02', 'Rèm cửa',
+     'curtain', 'CURTAIN', true, 'blinds'),
 
     -- Nha bep
-    ('esp32-03', N'Đèn nhà bếp',
-     'light', 'LIGHT', 1, 'lightbulb'),
+    ('esp32-03', 'Đèn nhà bếp',
+     'light', 'LIGHT', true, 'lightbulb'),
 
-    ('esp32-03', N'Quạt thông gió',
-     'fan', 'FAN', 1, 'fan'),
+    ('esp32-03', 'Quạt thông gió',
+     'fan', 'FAN', true, 'fan'),
 
-    ('esp32-03', N'Còi và đèn cảnh báo',
-     'alarm', 'ALARM', 0, 'siren'),
+    ('esp32-03', 'Còi và đèn cảnh báo',
+     'alarm', 'ALARM', false, 'siren'),
 
     -- An ninh
-    ('esp32-04', N'Khóa cửa',
-     'lock', 'LOCK', 1, 'lock'),
+    ('esp32-04', 'Khóa cửa',
+     'lock', 'LOCK', true, 'lock'),
 
-    ('esp32-04', N'Chế độ bảo vệ',
-     'armed', 'SECURITY', 1, 'shield-check'),
+    ('esp32-04', 'Chế độ bảo vệ',
+     'armed', 'SECURITY', true, 'shield-check'),
 
-    ('esp32-04', N'Còi an ninh',
-     'alarm', 'ALARM', 0, 'siren'),
+    ('esp32-04', 'Còi an ninh',
+     'alarm', 'ALARM', false, 'siren'),
 
     -- San vuon
-    ('esp32-05', N'Máy bơm nước',
-     'pump', 'PUMP', 1, 'droplets'),
+    ('esp32-05', 'Máy bơm nước',
+     'pump', 'PUMP', true, 'droplets'),
 
-    ('esp32-05', N'Đèn sân vườn',
-     'light', 'LIGHT', 1, 'lightbulb')
+    ('esp32-05', 'Đèn sân vườn',
+     'light', 'LIGHT', true, 'lightbulb')
 
 ) v(ControllerCode, DeviceName, DeviceCode,
     DeviceType, IsControllable, Icon)
@@ -137,45 +131,45 @@ FROM Controllers c
 JOIN (VALUES
 
     -- Phong khach
-    ('esp32-01', N'Nhiệt độ',
-     'temperature', 'TEMPERATURE', N'°C'),
+    ('esp32-01', 'Nhiệt độ',
+     'temperature', 'TEMPERATURE', '°C'),
 
-    ('esp32-01', N'Độ ẩm không khí',
-     'humidity', 'HUMIDITY', N'%'),
+    ('esp32-01', 'Độ ẩm không khí',
+     'humidity', 'HUMIDITY', '%'),
 
-    ('esp32-01', N'Chuyển động',
-     'motion', 'MOTION', N'Boolean'),
+    ('esp32-01', 'Chuyển động',
+     'motion', 'MOTION', 'Boolean'),
 
     -- Phong ngu
-    ('esp32-02', N'Nhiệt độ',
-     'temperature', 'TEMPERATURE', N'°C'),
+    ('esp32-02', 'Nhiệt độ',
+     'temperature', 'TEMPERATURE', '°C'),
 
-    ('esp32-02', N'Độ ẩm không khí',
-     'humidity', 'HUMIDITY', N'%'),
+    ('esp32-02', 'Độ ẩm không khí',
+     'humidity', 'HUMIDITY', '%'),
 
-    ('esp32-02', N'Ánh sáng',
-     'lux', 'LIGHT_LEVEL', N'lux'),
+    ('esp32-02', 'Ánh sáng',
+     'lux', 'LIGHT_LEVEL', 'lux'),
 
     -- Nha bep
-    ('esp32-03', N'Nhiệt độ',
-     'temperature', 'TEMPERATURE', N'°C'),
+    ('esp32-03', 'Nhiệt độ',
+     'temperature', 'TEMPERATURE', '°C'),
 
-    ('esp32-03', N'Độ ẩm không khí',
-     'humidity', 'HUMIDITY', N'%'),
+    ('esp32-03', 'Độ ẩm không khí',
+     'humidity', 'HUMIDITY', '%'),
 
-    ('esp32-03', N'Phát hiện khí gas',
-     'gasDetected', 'GAS', N'Boolean'),
+    ('esp32-03', 'Phát hiện khí gas',
+     'gasDetected', 'GAS', 'Boolean'),
 
     -- An ninh
-    ('esp32-04', N'Chuyển động',
-     'motion', 'MOTION', N'Boolean'),
+    ('esp32-04', 'Chuyển động',
+     'motion', 'MOTION', 'Boolean'),
 
     -- San vuon
-    ('esp32-05', N'Độ ẩm đất',
-     'soilMoisture', 'SOIL_MOISTURE', N'%'),
+    ('esp32-05', 'Độ ẩm đất',
+     'soilMoisture', 'SOIL_MOISTURE', '%'),
 
-    ('esp32-05', N'Ánh sáng',
-     'lux', 'LIGHT_LEVEL', N'lux')
+    ('esp32-05', 'Ánh sáng',
+     'lux', 'LIGHT_LEVEL', 'lux')
 
 ) v(ControllerCode, SensorName, SensorCode,
     SensorType, Unit)
@@ -208,41 +202,41 @@ SELECT
 FROM Controllers c
 JOIN (VALUES
 
-    ('esp32-01', N'Bật đèn khi có người',
-     'motion', '=', 1, 'light', 1),
+    ('esp32-01', 'Bật đèn khi có người',
+     'motion', '=', 1, 'light', true),
 
-    ('esp32-01', N'Tắt đèn khi không có người',
-     'motion', '=', 0, 'light', 0),
+    ('esp32-01', 'Tắt đèn khi không có người',
+     'motion', '=', 0, 'light', false),
 
-    ('esp32-01', N'Bật quạt khi nóng',
-     'temperature', '>=', 30, 'fan', 1),
+    ('esp32-01', 'Bật quạt khi nóng',
+     'temperature', '>=', 30, 'fan', true),
 
-    ('esp32-01', N'Tắt quạt khi mát',
-     'temperature', '<', 30, 'fan', 0),
+    ('esp32-01', 'Tắt quạt khi mát',
+     'temperature', '<', 30, 'fan', false),
 
-    ('esp32-02', N'Bật đèn khi trời tối',
-     'lux', '<', 100, 'light', 1),
+    ('esp32-02', 'Bật đèn khi trời tối',
+     'lux', '<', 100, 'light', true),
 
-    ('esp32-02', N'Tắt đèn khi trời sáng',
-     'lux', '>=', 100, 'light', 0),
+    ('esp32-02', 'Tắt đèn khi trời sáng',
+     'lux', '>=', 100, 'light', false),
 
-    ('esp32-02', N'Mở rèm khi trời sáng',
-     'lux', '>=', 100, 'curtain', 1),
+    ('esp32-02', 'Mở rèm khi trời sáng',
+     'lux', '>=', 100, 'curtain', true),
 
-    ('esp32-02', N'Đóng rèm khi trời tối',
-     'lux', '<', 100, 'curtain', 0),
+    ('esp32-02', 'Đóng rèm khi trời tối',
+     'lux', '<', 100, 'curtain', false),
 
-    ('esp32-05', N'Bật bơm khi đất khô',
-     'soilMoisture', '<', 30, 'pump', 1),
+    ('esp32-05', 'Bật bơm khi đất khô',
+     'soilMoisture', '<', 30, 'pump', true),
 
-    ('esp32-05', N'Tắt bơm khi đất đủ ẩm',
-     'soilMoisture', '>=', 60, 'pump', 0),
+    ('esp32-05', 'Tắt bơm khi đất đủ ẩm',
+     'soilMoisture', '>=', 60, 'pump', false),
 
-    ('esp32-05', N'Bật đèn sân vườn',
-     'lux', '<', 100, 'light', 1),
+    ('esp32-05', 'Bật đèn sân vườn',
+     'lux', '<', 100, 'light', true),
 
-    ('esp32-05', N'Tắt đèn sân vườn',
-     'lux', '>=', 100, 'light', 0)
+    ('esp32-05', 'Tắt đèn sân vườn',
+     'lux', '>=', 100, 'light', false)
 
 ) v(ControllerCode, RuleName, SensorCode,
     Operator, Threshold, DeviceCode, ActionValue)
@@ -256,7 +250,4 @@ JOIN Devices d
 ON d.ControllerId = c.ControllerId
 AND d.DeviceCode = v.DeviceCode;
 
-COMMIT TRANSACTION;
-
-PRINT N'Them du lieu khoi tao thanh cong!';
-GO
+COMMIT;
